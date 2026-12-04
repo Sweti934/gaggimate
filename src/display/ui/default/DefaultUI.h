@@ -7,6 +7,7 @@
 #include <display/core/constants.h>
 #include <display/drivers/Driver.h>
 #include <display/models/profile.h>
+#include <display/ui/IDisplayUI.h>
 #include <display/ui/default/eez/screens.h>
 #include <display/ui/default/eez/structs.h>
 #include <mutex>
@@ -35,9 +36,7 @@ enum ShotChartSeries {
 
 int16_t calculate_angle(int set_temp, int range, int offset);
 
-enum class BrewScreenState { Brew, Settings };
-
-class DefaultUI {
+class DefaultUI : public IDisplayUI {
   public:
     DefaultUI(Controller *controller, Driver *driver, PluginManager *pluginManager);
 
