@@ -13,6 +13,9 @@
 #include <display/plugins/ShotHistoryPlugin.h>
 #include <display/webassets/web_ui_manifest.h>
 #include <esp32-hal-psram.h>
+#ifndef GAGGIMATE_SIM
+#include <Update.h>
+#endif
 #include <esp_core_dump.h>
 #include <esp_err.h>
 #include <esp_heap_caps.h>
@@ -78,6 +81,13 @@ void WebUIPlugin::setup(Controller *_controller, PluginManager *_pluginManager) 
 }
 
 void WebUIPlugin::loop() {
+#ifndef GAGGIMATE_SIM
+    // Give the HTTP response time to leave, and never cut a running process short.
+    if (restartPending && millis() - restartRequestedAt > 1500 && !controller->isActive()) {
+        ESP_LOGI("WebUIPlugin", "Restarting into uploaded firmware");
+        ESP.restart();
+    }
+#endif
     if (updating) {
         // Pass which component is being flashed: a controller update streams the
         // firmware over the controller link (BLE wants low latency), a display update
@@ -242,6 +252,14 @@ void WebUIPlugin::setupServer() {
         [this](AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
             handleProfileImageBody(request, data, len, index, total);
         });
+#ifndef GAGGIMATE_SIM
+    server.on(
+        "/api/firmware", HTTP_POST, [this](AsyncWebServerRequest *request) { handleLocalOtaRequest(request); }, nullptr,
+        [this](AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
+            handleLocalOtaBody(request, data, len, index, total);
+        });
+#endif
+
     // The web UI is embedded in firmware flash and served from the memory-mapped blob (see serveWebAsset). It is no
     // longer in LittleFS, so OTA never touches the partition holding profiles/shots. The catch-all onNotFound handles
     // every path not claimed by an explicit server.on()/api route above. [GM-106]
@@ -646,6 +664,10 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
                 settings->setThemeMode(request->arg("themeMode").toInt());
             if (request->hasArg("statusDisplayMode"))
                 settings->setStatusDisplayMode(request->arg("statusDisplayMode").toInt());
+            if (request->hasArg("displayLayout"))
+                settings->setDisplayLayout(request->arg("displayLayout").toInt()); // applied on the next display restart
+            if (request->hasArg("otaUploadToken") && request->arg("otaUploadToken") != "---unchanged---")
+                settings->setOTAUploadToken(request->arg("otaUploadToken"));
             if (request->hasArg("albaRefillInterlock"))
                 settings->setAlbaRefillInterlock(request->arg("albaRefillInterlock") == "1");
             if (request->hasArg("sunriseIdle"))
@@ -853,6 +875,8 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
     doc["steamPumpCutoff"] = settings.getSteamPumpCutoff();
     doc["themeMode"] = settings.getThemeMode();
     doc["statusDisplayMode"] = settings.getStatusDisplayMode();
+    doc["displayLayout"] = settings.getDisplayLayout();
+    doc["otaUploadToken"] = settings.getOTAUploadToken().isEmpty() ? "" : "---unchanged---";
     doc["albaRefillInterlock"] = settings.getAlbaRefillInterlock();
     doc["sunriseIdle"] = settings.getSunriseIdle();
     doc["sunriseActive"] = settings.getSunriseActive();
@@ -1009,7 +1033,7 @@ void WebUIPlugin::updateOTAStatus(const String &version) {
     }
     doc["controllerTaskHealth"] = controller->isTaskHealthy();
 #ifndef GAGGIMATE_HEADLESS
-    doc["uiTaskHealth"] = controller->getUI()->isTaskHealthy();
+    doc["uiTaskHealth"] = controller->getUI() ? controller->getUI()->isTaskHealthy() : true;
 #endif
     if (controller->isSDCard()) {
         const uint64_t total = SD_MMC.cardSize();
@@ -1178,3 +1202,95 @@ void WebUIPlugin::handleCoreDumpDownload(AsyncWebServerRequest *request) {
 
     request->send(response);
 }
+
+#ifndef GAGGIMATE_SIM
+static bool tokenMatches(const String &expected, const String &given) {
+    if (expected.isEmpty() || expected.length() != given.length())
+        return false;
+    uint8_t diff = 0;
+    for (size_t i = 0; i < expected.length(); i++)
+        diff |= static_cast<uint8_t>(expected[i] ^ given[i]);
+    return diff == 0;
+}
+
+void WebUIPlugin::failLocalOta(int status, const String &message) {
+    if (Update.isRunning())
+        Update.abort();
+    localOtaStatus = status;
+    localOtaMessage = message;
+    ESP_LOGW("WebUIPlugin", "Local firmware upload failed (%d): %s", status, message.c_str());
+}
+
+// Rejections are decided on the first chunk and remembered for the request, so no later chunk can write
+// and the final handler only reports; it never restarts on its own.
+void WebUIPlugin::handleLocalOtaBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
+    if (index == 0) {
+        if (localOtaRequest != nullptr && localOtaRequest != request && localOtaStatus == 0) {
+            // A previous upload's client went away mid-transfer; its request object may already be gone.
+            if (Update.isRunning())
+                Update.abort();
+        }
+        localOtaRequest = request;
+        localOtaStatus = 0;
+        localOtaMessage = "";
+        const String token = request->hasHeader("X-OTA-Token") ? request->getHeader("X-OTA-Token")->value() : String();
+        if (controller->getSettings().getOTAUploadToken().isEmpty()) {
+            failLocalOta(403, "Firmware upload is disabled: set an upload token in Settings > System");
+            return;
+        }
+        if (!tokenMatches(controller->getSettings().getOTAUploadToken(), token)) {
+            failLocalOta(403, "Invalid upload token");
+            return;
+        }
+        if (controller->isActive()) {
+            failLocalOta(409, "A brew, steam, water or flush is running");
+            return;
+        }
+        if (updating || restartPending || controller->isUpdating()) {
+            failLocalOta(409, "Another update is in progress");
+            return;
+        }
+        if (total == 0 || len < 1 || data[0] != 0xE9) { // ESP32 app images start with this magic byte
+            failLocalOta(400, "Not an ESP32 firmware image");
+            return;
+        }
+        if (!Update.begin(total, U_FLASH)) {
+            failLocalOta(500, String("Update.begin failed: ") + Update.errorString());
+            return;
+        }
+        pluginManager->trigger("ota:update:start", "component", "display");
+    }
+    if (request != localOtaRequest || localOtaStatus != 0)
+        return;
+    if (Update.write(data, len) != len) {
+        failLocalOta(500, String("Write failed: ") + Update.errorString());
+        pluginManager->trigger("ota:update:end");
+        return;
+    }
+    if (index + len >= total) {
+        if (Update.end(true)) {
+            localOtaStatus = 200;
+            localOtaMessage = "Firmware stored, restarting when the machine is idle";
+        } else {
+            failLocalOta(500, String("Verify failed: ") + Update.errorString());
+            pluginManager->trigger("ota:update:end");
+        }
+    }
+}
+
+void WebUIPlugin::handleLocalOtaRequest(AsyncWebServerRequest *request) {
+    if (request != localOtaRequest || localOtaStatus == 0) {
+        if (request == localOtaRequest)
+            failLocalOta(400, "Upload incomplete");
+        request->send(400, "text/plain", "Send the firmware .bin as the request body");
+        localOtaRequest = nullptr;
+        return;
+    }
+    request->send(localOtaStatus, "text/plain", localOtaMessage);
+    if (localOtaStatus == 200) {
+        restartRequestedAt = millis();
+        restartPending = true;
+    }
+    localOtaRequest = nullptr;
+}
+#endif
