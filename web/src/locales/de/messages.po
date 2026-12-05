@@ -372,6 +372,10 @@ msgstr "App-Einstellungen"
 msgid "Appearance"
 msgstr "Darstellung"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "Wird nach dem Neustart des Displays übernommen (Speichern & Neustarten)."
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
 msgstr "Voreinstellung anwenden"
@@ -1495,6 +1499,7 @@ msgid "Disable compare mode"
 msgstr "Vergleichsmodus deaktivieren"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "Deaktiviert"
 
@@ -1512,6 +1517,10 @@ msgstr "Trennen"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "Ausblenden"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "Display-Layout"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1748,6 +1757,10 @@ msgstr "Aktiviert"
 #: src/pages/DashboardSettings/index.jsx
 msgid "Enables compact mode for this panel"
 msgstr "Aktiviert den Kompaktmodus für dieses Panel"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "Erlaubt das Hochladen von Firmware über das Netzwerk (POST /api/firmware mit Header X-OTA-Token). Leer lassen zum Deaktivieren."
 
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
@@ -2037,6 +2050,10 @@ msgstr "Farbe für Beendet"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "Firmware {version} – möglicherweise sind nicht alle Funktionen verfügbar."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "Token für Firmware-Upload"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -4119,6 +4136,10 @@ msgstr "Stopp nach gepumptem Wasser"
 msgid "Pumped-water target"
 msgstr "Ziel für gepumptes Wasser"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "Abfrageklausel {clauseNumber}: {valueError}"
@@ -5009,6 +5030,7 @@ msgstr "Zeige die Panels der Bedienspalte als separate Karten oder fasse sie in 
 #: src/pages/Settings/PatchNotes.jsx
 msgid "showing the newest {0}"
 msgstr "die neuesten {0} werden angezeigt"
+
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 msgid "Showing up to 100 latest shots. Refine with filters."
 msgstr "Es werden bis zu 100 der neuesten Shots angezeigt. Mit Filtern eingrenzen."
@@ -5320,6 +5342,10 @@ msgstr "Letztes Panel unten fixieren"
 #: src/app/notifications.js
 msgid "Still in steam mode"
 msgstr "Noch im Dampfmodus"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "Standard"
 
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"

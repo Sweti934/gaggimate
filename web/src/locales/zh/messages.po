@@ -372,6 +372,10 @@ msgstr "应用设置"
 msgid "Appearance"
 msgstr "外观"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "显示屏重启后生效（使用“保存并重启”）。"
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
 msgstr "应用预设"
@@ -1495,6 +1499,7 @@ msgid "Disable compare mode"
 msgstr "关闭对比模式"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "已禁用"
 
@@ -1512,6 +1517,10 @@ msgstr "断开连接"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "忽略"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "显示布局"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1748,6 +1757,10 @@ msgstr "已启用"
 #: src/pages/DashboardSettings/index.jsx
 msgid "Enables compact mode for this panel"
 msgstr "为此面板启用紧凑模式"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "允许通过网络上传固件（带 X-OTA-Token 请求头的 POST /api/firmware）。留空则禁用。"
 
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
@@ -2037,6 +2050,10 @@ msgstr "完成颜色"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "固件 {version} – 部分功能可能不可用。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "固件上传令牌"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -4119,6 +4136,10 @@ msgstr "泵水量停止"
 msgid "Pumped-water target"
 msgstr "泵水量目标"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "查询子句 {clauseNumber}：{valueError}"
@@ -5009,6 +5030,7 @@ msgstr "将控制列面板显示为独立卡片，或合并为一张统一卡片
 #: src/pages/Settings/PatchNotes.jsx
 msgid "showing the newest {0}"
 msgstr "显示最新的 {0} 个"
+
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 msgid "Showing up to 100 latest shots. Refine with filters."
 msgstr "最多显示最近 100 条萃取记录。可使用筛选条件缩小范围。"
@@ -5320,6 +5342,10 @@ msgstr "最后一个面板固定在底部"
 #: src/app/notifications.js
 msgid "Still in steam mode"
 msgstr "仍处于蒸汽模式"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "标准"
 
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"

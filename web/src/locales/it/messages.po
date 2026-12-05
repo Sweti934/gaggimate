@@ -376,6 +376,10 @@ msgstr "Impostazioni app"
 msgid "Appearance"
 msgstr "Aspetto"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "Applicato dopo il riavvio del display (usa Salva e riavvia)."
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
 msgstr "Applica preset"
@@ -1499,6 +1503,7 @@ msgid "Disable compare mode"
 msgstr "Disattiva modalità confronto"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "Disattivato"
 
@@ -1516,6 +1521,10 @@ msgstr "Disconnetti"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "Ignora"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "Layout display"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1752,6 +1761,10 @@ msgstr "Attivato"
 #: src/pages/DashboardSettings/index.jsx
 msgid "Enables compact mode for this panel"
 msgstr "Attiva la modalità compatta per questo pannello"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "Consente di caricare il firmware via rete (POST /api/firmware con l'header X-OTA-Token). Lascia vuoto per disattivare."
 
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
@@ -2041,6 +2054,10 @@ msgstr "Colore completato"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "Firmware {version}: alcune funzioni potrebbero non essere disponibili."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "Token caricamento firmware"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -4123,6 +4140,10 @@ msgstr "Arresto ad acqua pompata"
 msgid "Pumped-water target"
 msgstr "Obiettivo acqua pompata"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "Clausola di ricerca {clauseNumber}: {valueError}"
@@ -5013,6 +5034,7 @@ msgstr "Mostra i pannelli della colonna di controllo come schede separate o ragg
 #: src/pages/Settings/PatchNotes.jsx
 msgid "showing the newest {0}"
 msgstr "mostrati i {0} più recenti"
+
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 msgid "Showing up to 100 latest shots. Refine with filters."
 msgstr "Vengono mostrate fino a 100 estrazioni più recenti. Affina con i filtri."
@@ -5324,6 +5346,10 @@ msgstr "Fissa l'ultimo pannello in basso"
 #: src/app/notifications.js
 msgid "Still in steam mode"
 msgstr "Ancora in modalità vapore"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "Standard"
 
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"
