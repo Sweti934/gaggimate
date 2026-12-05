@@ -117,6 +117,7 @@ class PureAdaptiveUI : public IDisplayUI {
     lv_obj_t *makePill(lv_obj_t *parent, float x, float y, float w, float h, float r);
     lv_obj_t *makeHome(lv_obj_t *parent, lv_obj_t **bar);
     lv_obj_t *makeIcon(lv_obj_t *parent, const void *icon, float cx, float cy, float size);
+    lv_obj_t *makeMaskIcon(lv_obj_t *parent, const lv_img_dsc_t *mask, lv_color_t color, lv_coord_t cx, lv_coord_t cy);
     void placeText(lv_obj_t *label, float x, float baseline, float width, lv_text_align_t align);
 
     // Coordinates: the design reference is a 360 px circle; scale to the panel and centre it.
@@ -216,6 +217,7 @@ class PureAdaptiveUI : public IDisplayUI {
     lv_coord_t centerX = 240;
     lv_coord_t centerY = 240;
     float scale = 480.0f / 360.0f;
+    bool nativeMasks = false; // icon masks are pre-rendered for 480 px panels; other sizes draw the vectors
 
     // Set from plugin events (any task)
     std::atomic<bool> rerender{true};

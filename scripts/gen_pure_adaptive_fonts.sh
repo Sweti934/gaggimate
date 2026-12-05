@@ -19,7 +19,7 @@ SYMBOLS="0xF00C,0xF04B,0xF04D" # check, play, stop
 
 gen() { # name weight size ranges [symbols]
     local name=$1 weight=$2 size=$3 ranges=$4 symbols=${5:-}
-    local args=(--bpp 4 --size "$size" --no-compress --format lvgl --lv-include lvgl.h
+    local args=(--bpp 8 --size "$size" --no-compress --format lvgl --lv-include lvgl.h
         --font "$INTER/inter-latin-$weight-normal.woff" -r "$ranges")
     if [[ -n "$symbols" ]]; then
         args+=(--font "$FA" -r "$symbols")

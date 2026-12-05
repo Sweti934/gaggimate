@@ -28,6 +28,16 @@ LV_FONT_DECLARE(pa_font_64)
 LV_FONT_DECLARE(pa_font_96)
 LV_FONT_DECLARE(pa_font_123)
 
+LV_IMG_DECLARE(pa_mask_menu_brew)
+LV_IMG_DECLARE(pa_mask_menu_steam)
+LV_IMG_DECLARE(pa_mask_menu_water)
+LV_IMG_DECLARE(pa_mask_menu_flush)
+LV_IMG_DECLARE(pa_mask_nav_power)
+LV_IMG_DECLARE(pa_mask_nav_info)
+LV_IMG_DECLARE(pa_mask_drop)
+LV_IMG_DECLARE(pa_mask_flush_bars)
+LV_IMG_DECLARE(pa_mask_flush_head)
+
 using Tone = PureAdaptiveUI::Tone;
 using Palette = PureAdaptiveUI::Palette;
 
@@ -294,6 +304,7 @@ PureAdaptiveUI::PureAdaptiveUI(Controller *controller, Driver *driver, PluginMan
     centerX = width / 2;
     centerY = height / 2;
     scale = static_cast<float>(LV_MIN(width, height)) / 360.0f;
+    nativeMasks = width == 480 && height == 480;
     welcomeActive = !controller->getSettings().isSetupDone();
     reducedMotion = controller->getSettings().isPureAdaptiveReducedMotion();
     haloLevel = controller->getSettings().getPureAdaptiveHalo();
@@ -625,6 +636,28 @@ lv_obj_t *PureAdaptiveUI::makeIcon(lv_obj_t *parent, const void *info, float cx,
     return obj;
 }
 
+// An 8-bit alpha mask (pa_masks.c, rendered at 4x and box-filtered) tinted through img_recolor; cx/cy in parent pixels.
+lv_obj_t *PureAdaptiveUI::makeMaskIcon(lv_obj_t *parent, const lv_img_dsc_t *mask, lv_color_t color, lv_coord_t cx,
+                                       lv_coord_t cy) {
+    lv_obj_t *img = lv_img_create(parent);
+    lv_img_set_src(img, mask);
+    lv_obj_set_pos(img, cx - mask->header.w / 2, cy - mask->header.h / 2);
+    lv_obj_set_style_img_recolor(img, color, LV_PART_MAIN);
+    lv_obj_set_style_img_recolor_opa(img, LV_OPA_COVER, LV_PART_MAIN);
+    return img;
+}
+
+static void drawMask(lv_draw_ctx_t *ctx, const lv_img_dsc_t *mask, lv_coord_t x, lv_coord_t y, lv_color_t color, lv_opa_t opa) {
+    lv_draw_img_dsc_t dsc;
+    lv_draw_img_dsc_init(&dsc);
+    dsc.recolor = color;
+    dsc.recolor_opa = LV_OPA_COVER;
+    dsc.opa = opa;
+    const lv_area_t area = {x, y, static_cast<lv_coord_t>(x + mask->header.w - 1),
+                            static_cast<lv_coord_t>(y + mask->header.h - 1)};
+    lv_draw_img(ctx, &dsc, &area, mask);
+}
+
 void PureAdaptiveUI::buildUi() {
     screen = lv_obj_create(nullptr);
     lv_obj_remove_style_all(screen);
@@ -856,20 +889,24 @@ void PureAdaptiveUI::buildMenu() {
         float x, y;
         const char *label;
         const PaIcon *icon;
+        const lv_img_dsc_t *mask;
         Tone tone;
         Action action;
     };
-    const Card cards[4] = {{75, 77, "Brew", &PA_ICON_BREW, Tone::Brew, A_MENU_BREW},
-                           {187, 77, "Steam", &PA_ICON_STEAM, Tone::Steam, A_MENU_STEAM},
-                           {75, 183, "Water", &PA_ICON_WATER, Tone::Water, A_MENU_WATER},
-                           {187, 183, "Flush", &PA_ICON_FLUSH, Tone::Flush, A_MENU_FLUSH}};
+    const Card cards[4] = {{75, 77, "Brew", &PA_ICON_BREW, &pa_mask_menu_brew, Tone::Brew, A_MENU_BREW},
+                           {187, 77, "Steam", &PA_ICON_STEAM, &pa_mask_menu_steam, Tone::Steam, A_MENU_STEAM},
+                           {75, 183, "Water", &PA_ICON_WATER, &pa_mask_menu_water, Tone::Water, A_MENU_WATER},
+                           {187, 183, "Flush", &PA_ICON_FLUSH, &pa_mask_menu_flush, Tone::Flush, A_MENU_FLUSH}};
     for (const Card &c : cards) {
         const Palette &pal = palette(c.tone);
         lv_obj_t *card = makePill(menuPage, c.x, c.y, 98, 95, 23);
         lv_obj_set_style_bg_color(card, pal.surface, LV_PART_MAIN);
         lv_obj_set_user_data(card, reinterpret_cast<void *>(c.action));
         // The SVG is drawn at scale 1.125 from (x+31, y+20): a 36-unit box centred 49 / 38 into the tile.
-        makeIcon(card, iconInfo(c.icon, pal.strong), L(49), L(38), 36);
+        if (nativeMasks)
+            makeMaskIcon(card, c.mask, pal.strong, L(49), L(38));
+        else
+            makeIcon(card, iconInfo(c.icon, pal.strong), L(49), L(38), 36);
         lv_obj_t *label = makeLabel(card, font(F20));
         lv_obj_set_style_text_color(label, pal.strong, LV_PART_MAIN);
         lv_label_set_text(label, c.label);
@@ -880,10 +917,16 @@ void PureAdaptiveUI::buildMenu() {
     }
     lv_obj_t *standby = makeHit(menuPage, 124, 279, 52, 43);
     lv_obj_set_user_data(standby, reinterpret_cast<void *>(A_MENU_STANDBY));
-    makeIcon(standby, iconInfo(&PA_ICON_POWER, C_NEUTRAL), L(26), L(21.5f), 23);
+    if (nativeMasks)
+        makeMaskIcon(standby, &pa_mask_nav_power, C_NEUTRAL, L(26), L(21.5f));
+    else
+        makeIcon(standby, iconInfo(&PA_ICON_POWER, C_NEUTRAL), L(26), L(21.5f), 23);
     lv_obj_t *info = makeHit(menuPage, 184, 279, 52, 43);
     lv_obj_set_user_data(info, reinterpret_cast<void *>(A_MENU_INFO));
-    makeIcon(info, iconInfo(&PA_ICON_INFO, C_NEUTRAL), L(26), L(21.5f), 23);
+    if (nativeMasks)
+        makeMaskIcon(info, &pa_mask_nav_info, C_NEUTRAL, L(26), L(21.5f));
+    else
+        makeIcon(info, iconInfo(&PA_ICON_INFO, C_NEUTRAL), L(26), L(21.5f), 23);
     lv_obj_t *bar = nullptr;
     makeHome(menuPage, &bar);
     lv_obj_set_style_bg_color(bar, C_NEUTRAL, LV_PART_MAIN);
@@ -2377,6 +2420,10 @@ void PureAdaptiveUI::dropDrawCb(lv_event_t *e) {
         lv_draw_rect(ctx, &wave, &waveCol);
     }
 
+    if (ui->nativeMasks) { // outline and highlight, supersampled (top-left 194,90 on the 480 px panel)
+        drawMask(ctx, &pa_mask_drop, 194, 90, w.main, pageOpa);
+        return;
+    }
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
     line.color = w.main;
@@ -2403,13 +2450,19 @@ void PureAdaptiveUI::sprayDrawCb(lv_event_t *e) {
     line.width = LV_MAX(ui->L(2.2f), 2);
     line.round_start = line.round_end = 1;
     line.opa = lv_obj_get_style_opa_recursive(lv_event_get_target(e), LV_PART_MAIN);
-    const lv_point_t bars[4] = {
-        {ui->X(140), ui->Y(85)}, {ui->X(220), ui->Y(85)}, {ui->X(149), ui->Y(94)}, {ui->X(211), ui->Y(94)}};
-    lv_draw_line(ctx, &line, &bars[0], &bars[1]);
-    lv_draw_line(ctx, &line, &bars[2], &bars[3]);
+    const bool animate = ui->flushRunning && !ui->reducedMotion;
+    if (ui->nativeMasks) { // supersampled head (with spray at rest); while flushing only the bars, dashes below
+        drawMask(ctx, animate ? &pa_mask_flush_bars : &pa_mask_flush_head, 181, 106, f.main, line.opa);
+        if (!animate)
+            return;
+    } else {
+        const lv_point_t bars[4] = {
+            {ui->X(140), ui->Y(85)}, {ui->X(220), ui->Y(85)}, {ui->X(149), ui->Y(94)}, {ui->X(211), ui->Y(94)}};
+        lv_draw_line(ctx, &line, &bars[0], &bars[1]);
+        lv_draw_line(ctx, &line, &bars[2], &bars[3]);
+    }
     const float tops[5] = {163.2f, 171.6f, 180.0f, 188.4f, 196.8f};
     const float bottoms[5] = {156.0f, 168.0f, 180.0f, 192.0f, 204.0f};
-    const bool animate = ui->flushRunning && !ui->reducedMotion;
     const float phase = animate ? (::millis() % MS_FLUSH_SPRAY) / static_cast<float>(MS_FLUSH_SPRAY) : 0.0f;
     for (int s = 0; s < 5; s++) {
         const float x0 = tops[s], y0 = 107.0f, x1 = bottoms[s], y1 = 142.0f;
