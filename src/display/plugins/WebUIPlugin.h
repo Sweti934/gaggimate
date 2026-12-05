@@ -70,7 +70,8 @@ class WebUIPlugin : public Plugin {
     // Local firmware upload: POST /api/firmware, raw .bin body, X-OTA-Token header (empty setting = disabled)
     void handleLocalOtaRequest(AsyncWebServerRequest *request);
     void handleLocalOtaBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
-    void failLocalOta(int status, const String &message);
+    void releaseLocalOta();
+    bool isMachineBusy() const;
 #endif
 
     GitHubOTA *ota = nullptr;
@@ -96,9 +97,8 @@ class WebUIPlugin : public Plugin {
     String imageUploadError;
 
     // Body chunks and the final handler run on the async_tcp task; only loop() restarts the device.
-    AsyncWebServerRequest *localOtaRequest = nullptr;
-    int localOtaStatus = 0; // 0 = in progress, otherwise the HTTP status to answer with
-    String localOtaMessage;
+    AsyncWebServerRequest *localOtaRequest = nullptr; // the one upload allowed to write
+    bool localOtaStarted = false;                     // ota:update:start sent, end still owed
     bool restartPending = false;
     unsigned long restartRequestedAt = 0;
 };

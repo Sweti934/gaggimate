@@ -83,7 +83,7 @@ void WebUIPlugin::setup(Controller *_controller, PluginManager *_pluginManager) 
 void WebUIPlugin::loop() {
 #ifndef GAGGIMATE_SIM
     // Give the HTTP response time to leave, and never cut a running process short.
-    if (restartPending && millis() - restartRequestedAt > 1500 && !controller->isActive()) {
+    if (restartPending && millis() - restartRequestedAt > 1500 && !isMachineBusy()) {
         ESP_LOGI("WebUIPlugin", "Restarting into uploaded firmware");
         ESP.restart();
     }
@@ -1213,84 +1213,114 @@ static bool tokenMatches(const String &expected, const String &given) {
     return diff == 0;
 }
 
-void WebUIPlugin::failLocalOta(int status, const String &message) {
-    if (Update.isRunning())
-        Update.abort();
-    localOtaStatus = status;
-    localOtaMessage = message;
-    ESP_LOGW("WebUIPlugin", "Local firmware upload failed (%d): %s", status, message.c_str());
+// Outcome of one upload request, kept on the request itself (freed by the server with it).
+struct LocalOtaResult {
+    int status; // 0 = still receiving
+    char message[96];
+};
+
+static LocalOtaResult *localOtaResult(AsyncWebServerRequest *request) {
+    if (request->_tempObject == nullptr)
+        request->_tempObject = calloc(1, sizeof(LocalOtaResult));
+    return static_cast<LocalOtaResult *>(request->_tempObject);
 }
 
-// Rejections are decided on the first chunk and remembered for the request, so no later chunk can write
-// and the final handler only reports; it never restarts on its own.
+static void setLocalOtaResult(AsyncWebServerRequest *request, int status, const String &message) {
+    LocalOtaResult *result = localOtaResult(request);
+    if (result == nullptr)
+        return;
+    result->status = status;
+    snprintf(result->message, sizeof(result->message), "%s", message.c_str());
+    if (status >= 400)
+        ESP_LOGW("WebUIPlugin", "Local firmware upload rejected (%d): %s", status, message.c_str());
+}
+
+bool WebUIPlugin::isMachineBusy() const {
+    // A dual-boiler hot-water valve runs without a process, so isActive() alone misses it.
+    return controller->isActive() || controller->isWaterValveActive();
+}
+
+// Ends the owning upload: stops the flash writer and releases the update state the start event set.
+void WebUIPlugin::releaseLocalOta() {
+    if (Update.isRunning())
+        Update.abort();
+    if (localOtaStarted)
+        pluginManager->trigger("ota:update:end");
+    localOtaStarted = false;
+    localOtaRequest = nullptr;
+}
+
+// Only the first chunk decides; a request that does not own the upload can never write, abort or restart.
 void WebUIPlugin::handleLocalOtaBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
     if (index == 0) {
-        if (localOtaRequest != nullptr && localOtaRequest != request && localOtaStatus == 0) {
-            // A previous upload's client went away mid-transfer; its request object may already be gone.
-            if (Update.isRunning())
-                Update.abort();
+        if (localOtaRequest != nullptr) {
+            setLocalOtaResult(request, 409, "Another firmware upload is in progress");
+            return;
         }
-        localOtaRequest = request;
-        localOtaStatus = 0;
-        localOtaMessage = "";
         const String token = request->hasHeader("X-OTA-Token") ? request->getHeader("X-OTA-Token")->value() : String();
         if (controller->getSettings().getOTAUploadToken().isEmpty()) {
-            failLocalOta(403, "Firmware upload is disabled: set an upload token in Settings > System");
+            setLocalOtaResult(request, 403, "Firmware upload is disabled: set an upload token in Settings > General");
             return;
         }
         if (!tokenMatches(controller->getSettings().getOTAUploadToken(), token)) {
-            failLocalOta(403, "Invalid upload token");
+            setLocalOtaResult(request, 403, "Invalid upload token");
             return;
         }
-        if (controller->isActive()) {
-            failLocalOta(409, "A brew, steam, water or flush is running");
+        if (isMachineBusy()) {
+            setLocalOtaResult(request, 409, "A brew, steam, water or flush is running");
             return;
         }
         if (updating || restartPending || controller->isUpdating()) {
-            failLocalOta(409, "Another update is in progress");
+            setLocalOtaResult(request, 409, "Another update is in progress");
             return;
         }
         if (total == 0 || len < 1 || data[0] != 0xE9) { // ESP32 app images start with this magic byte
-            failLocalOta(400, "Not an ESP32 firmware image");
+            setLocalOtaResult(request, 400, "Not an ESP32 firmware image");
             return;
         }
-        if (!Update.begin(total, U_FLASH)) {
-            failLocalOta(500, String("Update.begin failed: ") + Update.errorString());
+        if (localOtaResult(request) == nullptr || !Update.begin(total, U_FLASH)) {
+            setLocalOtaResult(request, 500, String("Update.begin failed: ") + Update.errorString());
             return;
         }
+        localOtaRequest = request;
+        localOtaStarted = true;
         pluginManager->trigger("ota:update:start", "component", "display");
+        // A dropped client never reaches the final handler; release the writer and the update state here.
+        request->onDisconnect([this, request]() {
+            if (localOtaRequest == request)
+                releaseLocalOta();
+        });
     }
-    if (request != localOtaRequest || localOtaStatus != 0)
+    if (request != localOtaRequest || localOtaResult(request)->status != 0)
         return;
     if (Update.write(data, len) != len) {
-        failLocalOta(500, String("Write failed: ") + Update.errorString());
-        pluginManager->trigger("ota:update:end");
+        setLocalOtaResult(request, 500, String("Write failed: ") + Update.errorString());
+        releaseLocalOta();
         return;
     }
     if (index + len >= total) {
         if (Update.end(true)) {
-            localOtaStatus = 200;
-            localOtaMessage = "Firmware stored, restarting when the machine is idle";
+            setLocalOtaResult(request, 200, "Firmware stored, restarting when the machine is idle");
         } else {
-            failLocalOta(500, String("Verify failed: ") + Update.errorString());
-            pluginManager->trigger("ota:update:end");
+            setLocalOtaResult(request, 500, String("Verify failed: ") + Update.errorString());
+            releaseLocalOta();
         }
     }
 }
 
 void WebUIPlugin::handleLocalOtaRequest(AsyncWebServerRequest *request) {
-    if (request != localOtaRequest || localOtaStatus == 0) {
+    const auto *result = static_cast<const LocalOtaResult *>(request->_tempObject);
+    if (result == nullptr || result->status == 0) {
         if (request == localOtaRequest)
-            failLocalOta(400, "Upload incomplete");
+            releaseLocalOta();
         request->send(400, "text/plain", "Send the firmware .bin as the request body");
-        localOtaRequest = nullptr;
         return;
     }
-    request->send(localOtaStatus, "text/plain", localOtaMessage);
-    if (localOtaStatus == 200) {
+    request->send(result->status, "text/plain", result->message);
+    if (request == localOtaRequest && result->status == 200) {
+        localOtaRequest = nullptr; // the update state stays set until the restart into the new image
         restartRequestedAt = millis();
         restartPending = true;
     }
-    localOtaRequest = nullptr;
 }
 #endif
