@@ -290,6 +290,34 @@ export function GeneralTab({
                 <option value={1}>{t`Pure Adaptive`}</option>
               </select>
             </SettingsFormField>
+            {Number(formData.displayLayout) === 1 && (
+              <SettingsFormField
+                label={t`Halo`}
+                htmlFor='pureAdaptiveHalo'
+                helpText={t`Glow ring around the Pure Adaptive screens.`}
+                noMargin
+              >
+                <select
+                  id='pureAdaptiveHalo'
+                  name='pureAdaptiveHalo'
+                  className='select select-bordered w-full'
+                  value={formData.pureAdaptiveHalo ?? 1}
+                  onChange={onChange('pureAdaptiveHalo')}
+                >
+                  <option value={0}>{t`Off`}</option>
+                  <option value={1}>{t`Subtle`}</option>
+                  <option value={2}>{t`Expressive`}</option>
+                </select>
+              </SettingsFormField>
+            )}
+            {Number(formData.displayLayout) === 1 && (
+              <ToggleField
+                label={t`Reduce motion`}
+                htmlFor='pureAdaptiveReducedMotion'
+                checked={!!formData.pureAdaptiveReducedMotion}
+                onChange={onChange('pureAdaptiveReducedMotion')}
+              />
+            )}
             {pressureAvailable.value && (
               <SettingsFormField
                 label={t`Brew Status Display`}

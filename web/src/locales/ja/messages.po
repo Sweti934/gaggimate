@@ -1965,6 +1965,10 @@ msgstr "{1} 件中 {0} 件のショットをエクスポートしました(失�
 msgid "Exporting shot {0} of {1}..."
 msgstr "ショットをエクスポート中 ({0}/{1})..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Expressive"
+msgstr "はっきり"
+
 #: src/pages/ShotAnalyzer/components/analysisTable/analysisTablePhases.js
 #: src/pages/ShotAnalyzer/utils/columns.js
 msgid "Extended Record"
@@ -2248,6 +2252,10 @@ msgstr "GIF 画像には対応していません。PNG、JPEG、WebP、BMP を�
 msgid "Global metric averages"
 msgstr "全体のメトリクス平均"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Glow ring around the Pure Adaptive screens."
+msgstr "Pure Adaptive 画面の周囲の光のリング。"
+
 #: src/pages/_404.jsx
 msgid "Go Home"
 msgstr "ホームへ"
@@ -2302,6 +2310,10 @@ msgstr "グラインド目標"
 #: src/pages/Home/utils.js
 msgid "Grinding"
 msgstr "グラインド中"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Halo"
+msgstr "ハロー"
 
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Hardware"
@@ -3344,6 +3356,10 @@ msgstr "通知がブロックされています。スマートフォンの設定
 msgid "Now Brewing"
 msgstr "抽出中"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Off"
+msgstr "オフ"
+
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
 msgctxt "pump mode"
@@ -4241,6 +4257,10 @@ msgstr "記録された停止理由"
 #: src/pages/ShotAnalyzer/components/shotChart/constants.js
 msgid "Recording replay..."
 msgstr "リプレイを録画中..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reduce motion"
+msgstr "視差効果を減らす"
 
 #: src/pages/ShotAnalyzer/components/library/LibraryRow.jsx
 msgid "Reference shot"
@@ -5399,6 +5419,10 @@ msgstr "インポートした外部のショットとプロファイルを、こ
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "Strong"
 msgstr "強"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Subtle"
+msgstr "控えめ"
 
 #: src/pages/Settings/PluginCard.jsx
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotMainInfoCard.jsx

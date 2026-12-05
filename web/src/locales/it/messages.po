@@ -1969,6 +1969,10 @@ msgstr "Esportate {0} estrazioni su {1} ({failed} non riuscite)."
 msgid "Exporting shot {0} of {1}..."
 msgstr "Esportazione dell’estrazione {0} di {1}..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Expressive"
+msgstr "Espressivo"
+
 #: src/pages/ShotAnalyzer/components/analysisTable/analysisTablePhases.js
 #: src/pages/ShotAnalyzer/utils/columns.js
 msgid "Extended Record"
@@ -2252,6 +2256,10 @@ msgstr "Le immagini GIF non sono supportate. Usa PNG, JPEG, WebP o BMP."
 msgid "Global metric averages"
 msgstr "Medie globali delle metriche"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Glow ring around the Pure Adaptive screens."
+msgstr "Anello luminoso intorno alle schermate Pure Adaptive."
+
 #: src/pages/_404.jsx
 msgid "Go Home"
 msgstr "Vai alla home"
@@ -2306,6 +2314,10 @@ msgstr "Obiettivo di macinatura"
 #: src/pages/Home/utils.js
 msgid "Grinding"
 msgstr "Macinatura in corso"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Halo"
+msgstr "Alone"
 
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Hardware"
@@ -3348,6 +3360,10 @@ msgstr "Le notifiche sono bloccate. Consentile per GaggiMate nelle impostazioni 
 msgid "Now Brewing"
 msgstr "Erogazione in corso"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Off"
+msgstr "Disattivato"
+
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
 msgctxt "pump mode"
@@ -4245,6 +4261,10 @@ msgstr "Motivo di arresto registrato"
 #: src/pages/ShotAnalyzer/components/shotChart/constants.js
 msgid "Recording replay..."
 msgstr "Registrazione replay..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reduce motion"
+msgstr "Riduci movimento"
 
 #: src/pages/ShotAnalyzer/components/library/LibraryRow.jsx
 msgid "Reference shot"
@@ -5403,6 +5423,10 @@ msgstr "Salva localmente in questo browser, su questo dispositivo, shot e profil
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "Strong"
 msgstr "Forte"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Subtle"
+msgstr "Discreto"
 
 #: src/pages/Settings/PluginCard.jsx
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotMainInfoCard.jsx

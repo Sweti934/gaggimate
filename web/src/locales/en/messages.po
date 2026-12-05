@@ -1965,6 +1965,10 @@ msgstr "Exported {0} of {1} shots ({failed} failed)."
 msgid "Exporting shot {0} of {1}..."
 msgstr "Exporting shot {0} of {1}..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Expressive"
+msgstr "Expressive"
+
 #: src/pages/ShotAnalyzer/components/analysisTable/analysisTablePhases.js
 #: src/pages/ShotAnalyzer/utils/columns.js
 msgid "Extended Record"
@@ -2248,6 +2252,10 @@ msgstr "GIF images are not supported. Please use PNG, JPEG, WebP or BMP."
 msgid "Global metric averages"
 msgstr "Global metric averages"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Glow ring around the Pure Adaptive screens."
+msgstr "Glow ring around the Pure Adaptive screens."
+
 #: src/pages/_404.jsx
 msgid "Go Home"
 msgstr "Go Home"
@@ -2302,6 +2310,10 @@ msgstr "Grind target"
 #: src/pages/Home/utils.js
 msgid "Grinding"
 msgstr "Grinding"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Halo"
+msgstr "Halo"
 
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Hardware"
@@ -3344,6 +3356,10 @@ msgstr "Notifications are blocked. Allow them for GaggiMate in your phone's sett
 msgid "Now Brewing"
 msgstr "Now Brewing"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Off"
+msgstr "Off"
+
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
 msgctxt "pump mode"
@@ -4241,6 +4257,10 @@ msgstr "Recorded Stop Reason"
 #: src/pages/ShotAnalyzer/components/shotChart/constants.js
 msgid "Recording replay..."
 msgstr "Recording replay..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reduce motion"
+msgstr "Reduce motion"
 
 #: src/pages/ShotAnalyzer/components/library/LibraryRow.jsx
 msgid "Reference shot"
@@ -5399,6 +5419,10 @@ msgstr "Stores imported external shots and profiles locally in this browser on t
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "Strong"
 msgstr "Strong"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Subtle"
+msgstr "Subtle"
 
 #: src/pages/Settings/PluginCard.jsx
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotMainInfoCard.jsx

@@ -1,5 +1,6 @@
 // Shared between the settings page and the setup wizard.
 export const CHECKBOX_KEYS = [
+  'pureAdaptiveReducedMotion',
   'tankLevelEnabled',
   'steamLevelEnabled',
   'albaRefillInterlock',
