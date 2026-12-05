@@ -84,7 +84,7 @@ ICONS = {
     'POWER': flatten("M16 4v11 M9 8a11 11 0 1 0 14 0", seg=16),
     'INFO': circle(16, 16, 11) + flatten("M16 14v7 M16 10v.1"),
     # Large hot-water drop and its highlight, reference-canvas coordinates
-    'DROP': flatten("M180 72 C167 94 151 110 151 127 A29 29 0 0 0 209 127 C209 110 193 94 180 72Z", seg=7),
+    'DROP': flatten("M180 72 C167 94 151 110 151 127 A29 29 0 0 0 209 127 C209 110 193 94 180 72Z", seg=12),
     'DROP_SHINE': flatten("M161 128 Q161 140 173 144", seg=5),
 }
 
