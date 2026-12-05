@@ -495,6 +495,8 @@ void PureAdaptiveUI::trackProcesses() {
                 trackedFlush = bp->processStarted;
                 flushStoppedByUi = false;
                 flushDuration = controller->getSettings().getFlushDuration();
+                flushStarted = bp->processStarted;
+                flushTotalMs = bp->getTotalDuration();
                 flushCompleteUntil = 0;
             }
             flushElapsed = elapsed;
@@ -1604,8 +1606,8 @@ void PureAdaptiveUI::renderShot(bool complete) {
         // Fill by the real stop criterion; without one, a quiet indeterminate breath instead of invented progress.
         if (volumetric && weightTarget > 0.0f && weight >= 0.0f)
             setHalo(Tone::Brew, clamp01(weight / weightTarget), false);
-        else if (!volumetric && timeTarget > 0.0f)
-            setHalo(Tone::Brew, clamp01(elapsed / timeTarget), false);
+        else if (!volumetric && timeTarget > 0.0f && trackedShot != 0)
+            setHaloTimed(Tone::Brew, trackedShot, static_cast<unsigned long>(timeTarget * 1000.0f));
         else
             setHalo(Tone::Brew, 1.0f, true);
     }
@@ -1743,8 +1745,8 @@ void PureAdaptiveUI::renderFlush(bool running) {
         animateButton(flushButton, flushMix, running);
     }
     // Progress only from the controller's own timed duration; a hold flush breathes.
-    if (running && timed > 0)
-        setHalo(Tone::Flush, clamp01(flushElapsed / timed), false);
+    if (running && timed > 0 && flushTotalMs > 0)
+        setHaloTimed(Tone::Flush, flushStarted, flushTotalMs); // closes exactly when pump and drain are done
     else if (running)
         setHalo(Tone::Flush, 1.0f, true);
     else
@@ -2160,8 +2162,18 @@ void PureAdaptiveUI::flushButtonDrawCb(lv_event_t *e) {
 // Dynamic Halo
 // ═════════════════════════════════════════════════════════════════════════════
 
+// Time-based progress follows the clock on every motion tick, so it runs smoothly and ends with the process.
+void PureAdaptiveUI::setHaloTimed(Tone t, unsigned long startMs, unsigned long durationMs) {
+    const float progress = clamp01((::millis() - startMs) / static_cast<float>(durationMs));
+    setHalo(t, progress, false);
+    haloTimedStart = startMs;
+    haloTimedDuration = durationMs;
+    haloShown = haloFrom = haloGoal = progress;
+}
+
 void PureAdaptiveUI::setHalo(Tone t, float progress, bool breathing) {
     const unsigned long now = ::millis();
+    haloTimedDuration = 0;
     const lv_color_t color = palette(t).main;
     if (!haloOn) {
         haloOn = true;
@@ -2282,7 +2294,13 @@ void PureAdaptiveUI::motionTimerCb(lv_timer_t *timer) { static_cast<PureAdaptive
 void PureAdaptiveUI::stepMotion() {
     const unsigned long now = ::millis();
     bool changed = false;
-    if (haloShown != haloGoal) {
+    if (haloTimedDuration > 0 && haloOn) {
+        const float progress = clamp01((now - haloTimedStart) / static_cast<float>(haloTimedDuration));
+        if (fabsf(progress - haloShown) >= 0.001f) {
+            haloShown = haloFrom = haloGoal = progress;
+            changed = true;
+        }
+    } else if (haloShown != haloGoal) {
         const float t = reducedMotion ? 1.0f : (now - haloMoveStart) / static_cast<float>(MS_HALO_PROGRESS);
         haloShown = t >= 1.0f ? haloGoal : haloFrom + (haloGoal - haloFrom) * easeOut(t);
         changed = true;

@@ -172,6 +172,7 @@ class PureAdaptiveUI : public IDisplayUI {
 
     // Dynamic Halo
     void setHalo(Tone tone, float progress, bool breathing);
+    void setHaloTimed(Tone tone, unsigned long startMs, unsigned long durationMs);
     void haloOff();
     void pulseHalo();
     void invalidateHalo();
@@ -261,6 +262,7 @@ class PureAdaptiveUI : public IDisplayUI {
     unsigned long trackedFlush = 0;
     float flushElapsed = 0.0f;
     int flushDuration = 0;
+    unsigned long flushStarted = 0, flushTotalMs = 0; // the controller's flush: pump phase plus drain
     bool flushStoppedByUi = false;
     unsigned long flushCompleteUntil = 0;
     float brewHeatBase = -1.0f, brewHeatTarget = 0.0f, steamHeatBase = -1.0f, steamHeatTarget = 0.0f;
@@ -281,6 +283,7 @@ class PureAdaptiveUI : public IDisplayUI {
     bool haloBreathing = false;
     float haloShown = 0.0f, haloFrom = 0.0f, haloGoal = 0.0f;
     unsigned long haloMoveStart = 0;
+    unsigned long haloTimedStart = 0, haloTimedDuration = 0; // time-based fill, computed on every motion tick
     float haloLevelShown = 0.0f, haloLevelFrom = 0.0f, haloLevelGoal = 0.0f;
     unsigned long haloFadeStart = 0;
     unsigned long pulseStart = 0;
