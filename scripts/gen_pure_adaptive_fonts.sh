@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates the Inter (SIL OFL 1.1) LVGL fonts of the Pure Adaptive display layout into
-# src/display/ui/pure_adaptive/fonts/. Sizes target the 480 px panels (reference canvas 360 px x 4/3).
+# src/display/ui/pure_adaptive/fonts/. Sizes target the 480 px panels (reference canvas 360 px x 4/3), Pure Adaptive 4.6.
 # Symbol glyphs (check, play, stop) come from LVGL's bundled FontAwesome subset.
 set -euo pipefail
 
@@ -29,15 +29,20 @@ gen() { # name weight size ranges [symbols]
 }
 
 mkdir -p "$OUT"
+rm -f "$OUT"/pa_font_*.c
+gen pa_font_12 500 12 "$TEXT"
 gen pa_font_16 500 16 "$TEXT" "$SYMBOLS"
 gen pa_font_16b 600 16 "0x20-0x7E"
 gen pa_font_18 500 18 "$TEXT" "0xF00C"
 gen pa_font_20 500 20 "$TEXT" "0xF00C"
-gen pa_font_22 500 22 "$TEXT"
-gen pa_font_22b 600 22 "$TEXT" "$SYMBOLS"
+gen pa_font_20b 600 20 "$TEXT" "$SYMBOLS"
 gen pa_font_26 500 26 "$TEXT"
+gen pa_font_30 500 30 "0x20,0x2D-0x39,0x61,0x62,0x72,0xB0"
 gen pa_font_34 500 34 "0x20,0x25,0x2B,0x2D-0x39,0x3A,0x67,0x73,0xB0,0x2039,0x203A,0x2212"
-gen pa_font_40 500 40 "0x20,0x25,0x67,0x73,0xB0"
-gen pa_font_96 500 96 "0x20,0x21,0x25,0x2D-0x39,0x3A"
-gen pa_font_120 400 120 "0x20,0x30-0x3A,0x41,0x4D,0x50"
+# Flush hero: digits plus the letters of "Purge" and "Complete"
+gen pa_font_57 500 57 "0x20,0x2D-0x39,0x43,0x50,0x65,0x67,0x6C,0x6D,0x6F,0x70,0x72,0x73,0x74,0x75"
+gen pa_font_64 500 64 "0x20,0x2D-0x39,0x43,0x73,0xB0"
+gen pa_font_96 500 96 "0x20,0x21,0x25,0x2D-0x39,0x3A,0x67,0x73,0xB0"
+# Standby clock (Inter Display is not available as a static font; Inter Regular instead)
+gen pa_font_123 400 123 "0x20,0x2D,0x30-0x3A"
 echo "Fonts written to $OUT"

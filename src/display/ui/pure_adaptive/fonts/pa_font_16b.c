@@ -2,7 +2,7 @@
 /*******************************************************************************
  * Size: 16 px
  * Bpp: 4
- * Opts: --bpp 4 --size 16 --no-compress --format lvgl --lv-include lvgl.h --font /tmp/tmp.XVeuD7brRG/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff -r 0x20-0x7E -o /home/user/gaggimate/src/display/ui/pure_adaptive/fonts/pa_font_16b.c
+ * Opts: --bpp 4 --size 16 --no-compress --format lvgl --lv-include lvgl.h --font /tmp/tmp.PS1DIF9llu/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff -r 0x20-0x7E -o /home/user/gaggimate/src/display/ui/pure_adaptive/fonts/pa_font_16b.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

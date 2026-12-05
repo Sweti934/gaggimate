@@ -2,7 +2,7 @@
 /*******************************************************************************
  * Size: 20 px
  * Bpp: 4
- * Opts: --bpp 4 --size 20 --no-compress --format lvgl --lv-include lvgl.h --font /tmp/tmp.XVeuD7brRG/node_modules/@fontsource/inter/files/inter-latin-500-normal.woff -r 0x20-0x7E,0xA0-0xFF,0xB0,0xB7,0x2022,0x2026,0x2039,0x203A,0x2212 --font /tmp/tmp.XVeuD7brRG/node_modules/lv_font_conv/../../fa.woff -r 0xF00C -o /home/user/gaggimate/src/display/ui/pure_adaptive/fonts/pa_font_20.c
+ * Opts: --bpp 4 --size 20 --no-compress --format lvgl --lv-include lvgl.h --font /tmp/tmp.PS1DIF9llu/node_modules/@fontsource/inter/files/inter-latin-500-normal.woff -r 0x20-0x7E,0xA0-0xFF,0x2022,0x2026,0x2039,0x203A,0x2212 --font /tmp/tmp.PS1DIF9llu/node_modules/lv_font_conv/../../fa.woff -r 0xF00C -o /home/user/gaggimate/src/display/ui/pure_adaptive/fonts/pa_font_20.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

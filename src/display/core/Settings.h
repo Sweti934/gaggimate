@@ -26,6 +26,7 @@ constexpr char PREFERENCES_KEY[] = "controller";
 enum WarningLevel { WARNING_LEVEL_IGNORE = 0, WARNING_LEVEL_WARN = 1, WARNING_LEVEL_ERROR = 2 };
 enum StatusDisplayMode { STATUS_DISPLAY_PROGRESS = 0, STATUS_DISPLAY_CHART = 1 };
 enum DisplayLayout { DISPLAY_LAYOUT_STOCK = 0, DISPLAY_LAYOUT_PURE_ADAPTIVE = 1 };
+enum PureAdaptiveHalo { PA_HALO_OFF = 0, PA_HALO_SUBTLE = 1, PA_HALO_EXPRESSIVE = 2 };
 
 struct AutoWakeupSchedule {
     String time;    // HH:MM format
@@ -342,6 +343,11 @@ class Settings {
     int getThemeMode() const { return themeMode.get(); }
     int getStatusDisplayMode() const { return statusDisplayMode.get(); } // STATUS_DISPLAY_*
     int getHistoryIndex() const { return historyIndex.get(); }
+    int getPureAdaptiveHalo() const { // PA_HALO_*; invalid values fall back to Subtle
+        const int halo = paHalo.get();
+        return halo >= PA_HALO_OFF && halo <= PA_HALO_EXPRESSIVE ? halo : PA_HALO_SUBTLE;
+    }
+    bool isPureAdaptiveReducedMotion() const { return paReducedMotion.get(); }
     int getDisplayLayout() const { // 0 = Stock, 1 = Pure Adaptive; anything else falls back to Stock
         const int layout = displayLayout.get();
         return layout == DISPLAY_LAYOUT_PURE_ADAPTIVE ? layout : DISPLAY_LAYOUT_STOCK;
@@ -466,6 +472,8 @@ class Settings {
     void setStatusDisplayMode(int status_display_mode);
     void setHistoryIndex(int history_index);
     void setDisplayLayout(int layout); // 0 = Stock, 1 = Pure Adaptive
+    void setPureAdaptiveHalo(int halo);
+    void setPureAdaptiveReducedMotion(bool reduced);
     [[deprecated]]
     void setSunriseR(int sunrise_r);
     [[deprecated]]
@@ -607,6 +615,8 @@ class Settings {
     Property<int> themeMode{registry, "theme", 0};
     Property<int> statusDisplayMode{registry, "sdm", STATUS_DISPLAY_PROGRESS};
     Property<int> displayLayout{registry, "disp_layout", 0}; // 0 = Stock, 1 = Pure Adaptive
+    Property<int> paHalo{registry, "pa_halo", PA_HALO_SUBTLE};
+    Property<bool> paReducedMotion{registry, "pa_rmotion", false};
 
     // Warning levels (WarningLevel)
     Property<int> warnWaterLevel{registry, "wl_water", WARNING_LEVEL_WARN};

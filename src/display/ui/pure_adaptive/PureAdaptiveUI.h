@@ -13,10 +13,10 @@ class Controller;
 class ProfileManager;
 class Process;
 
-// Pure Adaptive 3.2: a minimal black layout built natively in LVGL (no EEZ). Machine behaviour stays in the
+// Pure Adaptive 4.6: a quiet black layout built natively in LVGL (no EEZ). Machine behaviour stays in the
 // Controller; this class only reads its state and calls the same controller actions the Stock UI uses.
 // Threading: plugin events arrive on other tasks and only set atomics. Every LVGL call happens on the UI task
-// (loop() and the LVGL event callbacks it dispatches).
+// (loop() and the LVGL event, animation and timer callbacks it dispatches).
 class PureAdaptiveUI : public IDisplayUI {
   public:
     PureAdaptiveUI(Controller *controller, Driver *driver, PluginManager *pluginManager);
@@ -54,7 +54,12 @@ class PureAdaptiveUI : public IDisplayUI {
         Editor,
         Info
     };
-    enum class EditTarget { Temperature, BrewTarget };
+    enum class EditTarget { Temperature, BrewTarget, WaterTemperature };
+    enum class Tone { Brew, Steam, Water, Flush, Neutral, Critical };
+
+    struct Palette {
+        lv_color_t main, strong, muted, hero, surface;
+    };
 
   private:
     struct ProfileCard {
@@ -64,60 +69,55 @@ class PureAdaptiveUI : public IDisplayUI {
         float volume = 0.0f;
         float duration = 0.0f;
         bool volumetric = false;
-        std::vector<lv_point_t> curve; // reference-canvas coordinates of the preview line
-    };
-    struct ShotSample {
-        float pressure;
-        float targetPressure;
-        float weight;
     };
 
-    // Standard page: one set of anchored widgets shared by every page with the common layout.
+    // One set of anchored widgets shared by the pages with the common layout (Brew, Steam, shot, editor, alerts).
     struct StdPage {
         lv_obj_t *root = nullptr;
         lv_obj_t *heading = nullptr;
         lv_obj_t *status = nullptr;
         lv_obj_t *hero = nullptr;
-        lv_obj_t *heroUnit = nullptr;
-        lv_obj_t *targetHit = nullptr;
         lv_obj_t *target = nullptr;
+        lv_obj_t *targetHit = nullptr;
         lv_obj_t *divider = nullptr;
-        lv_obj_t *progressTrack = nullptr;
-        lv_obj_t *progressFill = nullptr;
-        lv_obj_t *contextHit = nullptr;
-        lv_obj_t *context = nullptr;
-        lv_obj_t *detail = nullptr;
-        lv_obj_t *minus = nullptr;
-        lv_obj_t *plus = nullptr;
-        lv_obj_t *adjustLabel = nullptr;
+        lv_obj_t *profile = nullptr;
+        lv_obj_t *profileHit = nullptr;
         lv_obj_t *leftValue = nullptr;
         lv_obj_t *leftLabel = nullptr;
         lv_obj_t *rightValue = nullptr;
         lv_obj_t *rightLabel = nullptr;
-        lv_obj_t *compactLeft = nullptr;
-        lv_obj_t *compactRight = nullptr;
-        lv_obj_t *chart = nullptr;
+        lv_obj_t *stepper = nullptr; // steam target pill
+        lv_obj_t *stepperValue = nullptr;
+        lv_obj_t *stepperCaption = nullptr;
+        lv_obj_t *stepperMinus = nullptr;
+        lv_obj_t *stepperPlus = nullptr;
+        lv_obj_t *minus = nullptr; // editor circles
+        lv_obj_t *plus = nullptr;
+        lv_obj_t *adjustLabel = nullptr;
         lv_obj_t *action = nullptr;
         lv_obj_t *actionLabel = nullptr;
-        lv_obj_t *linkHit = nullptr;
         lv_obj_t *link = nullptr;
-        lv_obj_t *homeHit = nullptr;
+        lv_obj_t *linkHit = nullptr;
+        lv_obj_t *home = nullptr;
+        lv_obj_t *homeBar = nullptr;
     };
 
     // Building
     void buildUi();
     void buildStdPage();
+    void buildWaterPage();
+    void buildFlushPage();
     void buildStandby();
     void buildMenu();
     void buildProfiles();
     void buildQuickSettings();
-    lv_obj_t *makePage();
-    lv_obj_t *makeLabel(lv_obj_t *parent, const lv_font_t *font, lv_color_t color);
+    lv_obj_t *makePage(bool opaque);
+    lv_obj_t *makeLabel(lv_obj_t *parent, const lv_font_t *font);
     lv_obj_t *makeHit(lv_obj_t *parent, float x, float y, float w, float h);
-    lv_obj_t *makePill(lv_obj_t *parent, float x, float y, float w, float h, float r, lv_color_t bg);
-    lv_obj_t *makeHomeIndicator(lv_obj_t *parent);
+    lv_obj_t *makePill(lv_obj_t *parent, float x, float y, float w, float h, float r);
+    lv_obj_t *makeHome(lv_obj_t *parent, lv_obj_t **bar);
+    lv_obj_t *makeIcon(lv_obj_t *parent, const void *icon, float cx, float cy, float size);
     void placeText(lv_obj_t *label, float x, float baseline, float width, lv_text_align_t align);
-    void setupShotChart(lv_obj_t *parent);
 
     // Coordinates: the design reference is a 360 px circle; scale to the panel and centre it.
     lv_coord_t X(float x) const;
@@ -127,7 +127,6 @@ class PureAdaptiveUI : public IDisplayUI {
     // State and rendering
     View computeView();
     void render();
-    void showView(View view);
     void renderStandby();
     void renderSystem();
     void renderWelcome();
@@ -140,26 +139,48 @@ class PureAdaptiveUI : public IDisplayUI {
     void renderGrind();
     void renderEditor();
     void renderInfo();
-    void renderMenu();
     void renderProfiles();
     void renderQuickSettings();
-    void resetStdPage();
-    void setHero(const char *value, const char *unit);
-    void setAction(const char *text, bool stop);
+    void applyStdVisibility();
+    void setTone(Tone tone);
     void setStatus(const char *text, lv_color_t color);
-    void setTargetLarge(bool large);
+    void setTargetStyle(bool large);
+    void setActionGeometry(float y);
+    void setAction(const char *text, bool outline);
     void setColumns(const char *leftValue, const char *leftLabel, const char *rightValue, const char *rightLabel);
-    void setProgress(float fraction);
     void setBrewStatus();
     void updateStandbyBrightness(bool inStandby);
+    void trackProcesses();
+
+    // Motion
+    lv_obj_t *pageFor(View view) const;
+    void transitionTo(View next);
+    void settlePages();
+    void slide(lv_obj_t *page, lv_coord_t from, lv_coord_t to, uint32_t ms, bool hideAtEnd);
+    void fade(lv_obj_t *page, lv_opa_t from, lv_opa_t to, uint32_t ms, bool hideAtEnd);
+    static void animTranslateCb(void *obj, int32_t value);
+    static void animOpaCb(void *obj, int32_t value);
+    static void animDoneCb(lv_anim_t *a);
+    static int32_t easeOutPath(const lv_anim_t *a);
+    void animateButton(lv_obj_t *button, uint8_t &mix, bool outline);
+    static void buttonMixCb(void *var, int32_t value);
+    void applyButtonMix(lv_obj_t *button, uint8_t mix);
+    void applyFlushButtonMix();
+    static void motionTimerCb(lv_timer_t *timer);
+    void stepMotion();
+
+    // Dynamic Halo
+    void setHalo(Tone tone, float progress, bool breathing);
+    void haloOff();
+    void pulseHalo();
+    void invalidateHalo();
+    static void haloDrawCb(lv_event_t *e);
+    float heatProgress(float current, float target, bool ready, float &baseline, float &baselineTarget);
 
     // Interaction
     void onPrimaryPressed();
     void onPrimaryClicked();
     void onPrimaryLongPressed();
-    void onTargetClicked();
-    void onContextClicked();
-    void onLinkClicked();
     void onAdjust(int direction);
     void onHome();
     void onGesture(lv_dir_t dir);
@@ -172,14 +193,13 @@ class PureAdaptiveUI : public IDisplayUI {
     void browseProfile(int delta);
     void commitProfile();
     void tare();
+    bool acceptsInput(lv_obj_t *target) const;
     static void eventCb(lv_event_t *e);
     static void gestureCb(lv_event_t *e);
     static void iconDrawCb(lv_event_t *e);
-    static void chartDrawCb(lv_event_t *e);
-
-    // Live shot chart (same 250 ms sampling and 30 s window as the Stock status chart)
-    void sampleShot();
-    void renderShotChart();
+    static void dropDrawCb(lv_event_t *e);
+    static void sprayDrawCb(lv_event_t *e);
+    static void flushButtonDrawCb(lv_event_t *e);
 
     void reloadProfiles() { profilesDirty = true; }
 
@@ -211,19 +231,37 @@ class PureAdaptiveUI : public IDisplayUI {
     // UI task state
     bool initialized = false;
     bool welcomeActive = false;
+    bool reducedMotion = false;
+    int haloLevel = 1;
     Page page = Page::Brew;
     Page menuReturnPage = Page::Brew;
+    bool modeChosen = false; // the menu closes with a crossfade after a mode was chosen, else it slides back down
     Page editorParent = Page::Brew;
     EditTarget editTarget = EditTarget::Temperature;
     View view = View::None;
     View pressedView = View::None;
+    Tone tone = Tone::Brew;
     int lastMode = -1;
-    bool chartVisible = false;
     unsigned long lastRender = 0;
     unsigned long standbyEnterTime = 0;
     bool standbyDimmed = false;
     unsigned long tareShownUntil = 0;
     unsigned long dismissedShot = 0;
+
+    // Process outcomes observed by the UI (the controller clears flushes at once and does not stamp aborts)
+    unsigned long trackedShot = 0;
+    float shotElapsed = 0.0f;
+    float shotWeight = -1.0f;
+    bool shotWeighed = false;
+    bool shotAborted = false;
+    bool shotEnded = false;
+    float peakPressure = 0.0f;
+    unsigned long trackedFlush = 0;
+    float flushElapsed = 0.0f;
+    int flushDuration = 0;
+    bool flushStoppedByUi = false;
+    unsigned long flushCompleteUntil = 0;
+    float brewHeatBase = -1.0f, brewHeatTarget = 0.0f, steamHeatBase = -1.0f, steamHeatTarget = 0.0f;
 
     // Profiles (built on the profile task, read on the UI task)
     std::mutex profilesMutex;
@@ -232,55 +270,70 @@ class PureAdaptiveUI : public IDisplayUI {
     int renderedProfilesGeneration = -1;
     int browseIndex = 0;
     int renderedBrowseIndex = -1;
+    int browseDirection = 0;
 
-    // Shot chart
-    static constexpr int CHART_POINTS = 120;
-    static constexpr int HISTORY_POINTS = 480;
-    ShotSample *shotHistory = nullptr;
-    int historyStart = 0;
-    int historyCount = 0;
-    unsigned long shotStarted = 0;
-    unsigned long lastSample = 0;
-    bool shotLive = false;
-    bool weightSampled = false;
-    float pressureRange = 12.0f;
-    float weightRange = 50.0f;
-    float peakPressure = 0.0f;
-    lv_chart_series_t *seriesPressure = nullptr;
-    lv_chart_series_t *seriesTarget = nullptr;
-    lv_chart_series_t *seriesWeight = nullptr;
-    lv_coord_t pointsPressure[CHART_POINTS] = {};
-    lv_coord_t pointsTarget[CHART_POINTS] = {};
-    lv_coord_t pointsWeight[CHART_POINTS] = {};
+    // Halo: drawn by one object behind the pages; only the ring band is ever invalidated.
+    lv_obj_t *haloObj = nullptr;
+    lv_color_t haloColor;
+    bool haloOn = false;
+    bool haloBreathing = false;
+    float haloShown = 0.0f, haloFrom = 0.0f, haloGoal = 0.0f;
+    unsigned long haloMoveStart = 0;
+    float haloLevelShown = 0.0f, haloLevelFrom = 0.0f, haloLevelGoal = 0.0f;
+    unsigned long haloFadeStart = 0;
+    unsigned long pulseStart = 0;
+    float haloBreath = 1.0f;
+    float haloPulse = 0.0f;
+
+    // Buttons: 0 = filled Start, 255 = Dark Outline Stop
+    uint8_t actionMix = 0;
+    uint8_t waterMix = 0;
+    uint8_t flushMix = 0;
+    bool actionOutline = false;
+    bool waterOutline = false;
+    bool flushOutline = false;
+    float actionY = 250.0f;
 
     // Widgets
     lv_obj_t *screen = nullptr;
+    lv_timer_t *motionTimer = nullptr;
     StdPage pg;
+    lv_obj_t *waterPage = nullptr;
+    lv_obj_t *waterDrop = nullptr;
+    lv_obj_t *waterHero = nullptr;
+    lv_obj_t *waterSub = nullptr;
+    lv_obj_t *waterSubHit = nullptr;
+    lv_obj_t *waterAction = nullptr;
+    lv_obj_t *waterActionLabel = nullptr;
+    lv_obj_t *waterHome = nullptr;
+    bool waterRunning = false;
+    lv_obj_t *flushPage = nullptr;
+    lv_obj_t *flushSpray = nullptr;
+    lv_obj_t *flushHero = nullptr;
+    lv_obj_t *flushSub = nullptr;
+    lv_obj_t *flushButton = nullptr;
+    lv_obj_t *flushCaption = nullptr;
+    lv_obj_t *flushHome = nullptr;
+    bool flushRunning = false;
     lv_obj_t *standbyPage = nullptr;
     lv_obj_t *standbyClock = nullptr;
     lv_obj_t *standbyDate = nullptr;
     lv_obj_t *menuPage = nullptr;
-    lv_obj_t *menuCards[4] = {};
-    lv_obj_t *menuStandby = nullptr;
-    lv_obj_t *menuInfo = nullptr;
     lv_obj_t *profilesPage = nullptr;
+    lv_obj_t *profileCard = nullptr;
     lv_obj_t *profileSideLeft = nullptr;
     lv_obj_t *profileSideRight = nullptr;
     lv_obj_t *profileTag = nullptr;
     lv_obj_t *profileName = nullptr;
     lv_obj_t *profileMeta = nullptr;
-    lv_obj_t *profileCurve = nullptr;
     lv_obj_t *profileDots = nullptr;
     lv_obj_t *profileSelect = nullptr;
     lv_obj_t *profileSelectLabel = nullptr;
     lv_obj_t *profilePrev = nullptr;
     lv_obj_t *profileNext = nullptr;
-    std::vector<lv_point_t> curvePoints;
     lv_obj_t *qsPage = nullptr;
-    lv_obj_t *qsRows[3] = {};
     lv_obj_t *qsLabels[3] = {};
     lv_obj_t *qsValues[3] = {};
-    lv_obj_t *qsFlush = nullptr;
     lv_obj_t *qsTare = nullptr;
     lv_obj_t *qsTareLabel = nullptr;
 };

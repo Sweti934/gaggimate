@@ -673,6 +673,10 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
                 settings->setStatusDisplayMode(request->arg("statusDisplayMode").toInt());
             if (request->hasArg("displayLayout"))
                 settings->setDisplayLayout(request->arg("displayLayout").toInt()); // applied on the next display restart
+            if (request->hasArg("pureAdaptiveHalo"))
+                settings->setPureAdaptiveHalo(request->arg("pureAdaptiveHalo").toInt());
+            if (request->hasArg("pureAdaptiveReducedMotion"))
+                settings->setPureAdaptiveReducedMotion(parseBoolArg(request->arg("pureAdaptiveReducedMotion")));
             if (request->hasArg("otaUploadToken") && request->arg("otaUploadToken") != "---unchanged---")
                 settings->setOTAUploadToken(request->arg("otaUploadToken"));
             if (request->hasArg("albaRefillInterlock"))
@@ -883,6 +887,8 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
     doc["themeMode"] = settings.getThemeMode();
     doc["statusDisplayMode"] = settings.getStatusDisplayMode();
     doc["displayLayout"] = settings.getDisplayLayout();
+    doc["pureAdaptiveHalo"] = settings.getPureAdaptiveHalo();
+    doc["pureAdaptiveReducedMotion"] = settings.isPureAdaptiveReducedMotion();
     doc["otaUploadToken"] = settings.getOTAUploadToken().isEmpty() ? "" : "---unchanged---";
     doc["albaRefillInterlock"] = settings.getAlbaRefillInterlock();
     doc["sunriseIdle"] = settings.getSunriseIdle();

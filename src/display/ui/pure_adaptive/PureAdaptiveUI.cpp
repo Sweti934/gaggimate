@@ -1,5 +1,6 @@
 #include "PureAdaptiveUI.h"
 
+#include "pa_icons.h"
 #include <WiFi.h>
 #include <algorithm>
 #include <cmath>
@@ -11,43 +12,64 @@
 #include <display/core/process/Process.h>
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
-#include <esp32-hal-psram.h>
 #include <version.h>
 
+LV_FONT_DECLARE(pa_font_12)
 LV_FONT_DECLARE(pa_font_16)
 LV_FONT_DECLARE(pa_font_16b)
 LV_FONT_DECLARE(pa_font_18)
 LV_FONT_DECLARE(pa_font_20)
-LV_FONT_DECLARE(pa_font_22)
-LV_FONT_DECLARE(pa_font_22b)
+LV_FONT_DECLARE(pa_font_20b)
 LV_FONT_DECLARE(pa_font_26)
+LV_FONT_DECLARE(pa_font_30)
 LV_FONT_DECLARE(pa_font_34)
-LV_FONT_DECLARE(pa_font_40)
+LV_FONT_DECLARE(pa_font_57)
+LV_FONT_DECLARE(pa_font_64)
 LV_FONT_DECLARE(pa_font_96)
-LV_FONT_DECLARE(pa_font_120)
+LV_FONT_DECLARE(pa_font_123)
+
+using Tone = PureAdaptiveUI::Tone;
+using Palette = PureAdaptiveUI::Palette;
 
 namespace {
 
-// ── Design tokens (design-tokens.json) ────────────────────────────────────────
-const lv_color_t C_BG = lv_color_hex(0x000000);
-const lv_color_t C_PRIMARY = lv_color_hex(0xF5F5F7);
-const lv_color_t C_SECONDARY = lv_color_hex(0x929298);
-const lv_color_t C_SURFACE = lv_color_hex(0x1C1C1E);
-const lv_color_t C_SURFACE_DIM = lv_color_hex(0x151518);
-const lv_color_t C_DIVIDER = lv_color_hex(0x262629);
-const lv_color_t C_READY = lv_color_hex(0x32D74B);
-const lv_color_t C_HEATING = lv_color_hex(0xFF9F0A);
-const lv_color_t C_LIVE = lv_color_hex(0x64D2FF);
-const lv_color_t C_STOP = lv_color_hex(0xFF453A);
-const lv_color_t C_INDICATOR = lv_color_hex(0x66666C);
-const lv_color_t C_ROW_LABEL = lv_color_hex(0xD1D1D6);
-const lv_color_t C_STANDBY_HEAD = lv_color_hex(0x636366);
-const lv_color_t C_STANDBY_CLOCK = lv_color_hex(0xE5E5EA);
-const lv_color_t C_STANDBY_DATE = lv_color_hex(0x77777C);
-const lv_color_t C_STANDBY_ICON_BG = lv_color_hex(0x171719);
-const lv_color_t C_GRID = lv_color_hex(0x29292D);
-const lv_color_t C_TARGET_LINE = lv_color_hex(0x777777);
-const lv_color_t C_CURVE_BASE = lv_color_hex(0x343438);
+// The panels are RGB565. Truncating each channel (as lv_color_hex does) tints dark greys and muted hues green,
+// because green keeps one bit more; round instead and keep green in proportion to red and blue.
+lv_color_t c565(uint32_t hex) {
+    const float r = (hex >> 16) & 0xFF, g = (hex >> 8) & 0xFF, b = hex & 0xFF;
+    const int r5 = static_cast<int>(lroundf(r / 255.0f * 31.0f)), b5 = static_cast<int>(lroundf(b / 255.0f * 31.0f));
+    int g6 = static_cast<int>(lroundf(g / 255.0f * 63.0f));
+    if (r > 0.0f && b > 0.0f)
+        g6 = static_cast<int>(lroundf((r5 * 63.0f / 31.0f * g / r + b5 * 63.0f / 31.0f * g / b) / 2.0f));
+    return lv_color_make(static_cast<uint8_t>(LV_MIN(r5, 31) << 3), static_cast<uint8_t>(LV_CLAMP(0, g6, 63) << 2),
+                         static_cast<uint8_t>(LV_MIN(b5, 31) << 3));
+}
+
+// ── Design tokens (design-tokens.json, version 4.6) ───────────────────────────
+const lv_color_t C_BG = c565(0x000000);
+const lv_color_t C_SURFACE = c565(0x1C1C1E);
+const lv_color_t C_SURFACE_DIM = c565(0x151518);
+const lv_color_t C_DIVIDER = c565(0x262629);
+const lv_color_t C_ROW_LABEL = c565(0xD1D1D6);
+const lv_color_t C_BUTTON_TEXT = c565(0x101014);
+const lv_color_t C_FLUSH_GLYPH = c565(0x201D25);
+const lv_color_t C_WARNING = c565(0xD8B06A);
+const lv_color_t C_NEUTRAL = c565(0x929298);
+const lv_color_t C_CLOCK = c565(0xE6E0DA);
+const lv_color_t C_DATE = c565(0xA9A39E);
+const lv_color_t C_CLOCK_DIM = c565(0xA8A39F);
+const lv_color_t C_DATE_DIM = c565(0x85817D);
+
+// Indexed by PureAdaptiveUI::Tone: Brew, Steam, Water, Flush, Neutral, Critical.
+const Palette PALETTES[] = {
+    {c565(0xB8A79A), c565(0xC5B6AA), c565(0x8E8178), c565(0xEEE8E4), c565(0x201B18)},
+    {c565(0x96AEBE), c565(0xB1C4D0), c565(0x788C99), c565(0xDEE8EF), c565(0x161D22)},
+    {c565(0x9DAFA8), c565(0xB1C0B8), c565(0x798D83), c565(0xE0E9E4), c565(0x171F1B)},
+    {c565(0xAAA5B4), c565(0xBDB7C6), c565(0x898392), c565(0xE5E1EA), c565(0x1E1B23)},
+    {c565(0x929298), c565(0xC7C7CC), c565(0x6E6E73), c565(0xF5F5F7), c565(0x1C1C1E)},
+    {c565(0xD97C7C), c565(0xE39A9A), c565(0xA86262), c565(0xF2DDDD), c565(0x241717)},
+};
+const Palette &palette(Tone tone) { return PALETTES[static_cast<int>(tone)]; }
 
 #define SYM_CHECK "\xEF\x80\x8C"
 #define SYM_PLAY "\xEF\x81\x8B"
@@ -63,10 +85,29 @@ const lv_color_t C_CURVE_BASE = lv_color_hex(0x343438);
 constexpr unsigned long RENDER_RUNNING_MS = 100;
 constexpr unsigned long RENDER_IDLE_MS = 250;
 constexpr unsigned long RENDER_STANDBY_MS = 1000;
-constexpr unsigned long SHOT_SAMPLE_MS = 250;
-constexpr lv_coord_t CHART_SCALE = 1000;
-constexpr int CURVE_POINTS = 24;
 constexpr unsigned long TARE_FEEDBACK_MS = 4000;
+constexpr unsigned long FLUSH_COMPLETE_MS = 30000;
+
+// Motion (design-tokens.json motion_ms)
+constexpr uint32_t MS_MENU = 260;
+constexpr uint32_t MS_QUICK = 260;
+constexpr uint32_t MS_PROFILES = 240;
+constexpr uint32_t MS_MODE = 300;
+constexpr uint32_t MS_WAKE = 350;
+constexpr uint32_t MS_BUTTON = 220;
+constexpr uint32_t MS_HALO_PROGRESS = 350;
+constexpr uint32_t MS_HALO_FADE = 400;
+constexpr uint32_t MS_STEAM_BREATHE = 3200;
+constexpr uint32_t MS_WATER_WAVE = 2500;
+constexpr uint32_t MS_FLUSH_SPRAY = 1100;
+constexpr uint32_t MS_COMPLETION = 1400;
+constexpr uint32_t MOTION_TICK_MS = 33;
+
+// Dynamic Halo (design-tokens.json halo)
+constexpr float HALO_RADIUS = 160.0f;
+constexpr float HALO_WIDTHS[4] = {14.0f, 8.0f, 4.0f, 2.2f};
+constexpr float HALO_OPACITIES[4] = {0.025f, 0.07f, 0.15f, 0.9f};
+constexpr float HALO_LEVELS[3] = {0.0f, 0.55f, 1.0f}; // Off, Subtle, Expressive
 
 // ── Fonts with tabular digits ─────────────────────────────────────────────────
 // Inter's digits differ in width; live values must not jitter, so every digit advances like the widest one.
@@ -92,15 +133,16 @@ const uint8_t *tabularGlyphBitmap(const lv_font_t *font, uint32_t letter) {
     return tab->base->get_glyph_bitmap(tab->base, letter);
 }
 
-enum FontId { F16, F16B, F18, F20, F22, F22B, F26, F34, F40, F96, F120, FONT_COUNT };
+enum FontId { F12, F16, F16B, F18, F20, F20B, F26, F30, F34, F57, F64, F96, F123, FONT_COUNT };
 TabularFont tabularFonts[FONT_COUNT];
 bool fontsReady = false;
 
 void initFonts() {
     if (fontsReady)
         return;
-    const lv_font_t *bases[FONT_COUNT] = {&pa_font_16, &pa_font_16b, &pa_font_18, &pa_font_20, &pa_font_22, &pa_font_22b,
-                                          &pa_font_26, &pa_font_34,  &pa_font_40, &pa_font_96, &pa_font_120};
+    const lv_font_t *bases[FONT_COUNT] = {&pa_font_12,  &pa_font_16, &pa_font_16b, &pa_font_18, &pa_font_20,
+                                          &pa_font_20b, &pa_font_26, &pa_font_30,  &pa_font_34, &pa_font_57,
+                                          &pa_font_64,  &pa_font_96, &pa_font_123};
     for (int i = 0; i < FONT_COUNT; i++) {
         TabularFont &tab = tabularFonts[i];
         tab.font = *bases[i];
@@ -165,100 +207,40 @@ String firstLine(const String &text) {
 
 float clamp01(float value) { return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value); }
 
-lv_coord_t scaleValue(float value, float range) {
-    return static_cast<lv_coord_t>(LV_CLAMP(0, lroundf(value / range * CHART_SCALE), CHART_SCALE));
-}
-
-float easing(float t, TransitionType type) {
+// cubic-bezier(.22, 1, .36, 1): fast start, long soft settle, no overshoot.
+float easeOut(float t) {
     if (t <= 0.0f)
         return 0.0f;
     if (t >= 1.0f)
         return 1.0f;
-    switch (type) {
-    case TransitionType::LINEAR:
-        return t;
-    case TransitionType::EASE_IN:
-        return t * t;
-    case TransitionType::EASE_OUT:
-        return 1.0f - (1.0f - t) * (1.0f - t);
-    case TransitionType::EASE_IN_OUT:
-        return t < 0.5f ? 2.0f * t * t : 1.0f - 2.0f * (1.0f - t) * (1.0f - t);
-    default:
-        return 1.0f;
+    const float x1 = 0.22f, y1 = 1.0f, x2 = 0.36f, y2 = 1.0f;
+    float u = t;
+    for (int i = 0; i < 6; i++) { // Newton on x(u) = t
+        const float iu = 1.0f - u;
+        const float x = 3 * iu * iu * u * x1 + 3 * iu * u * u * x2 + u * u * u - t;
+        const float dx = 3 * iu * iu * x1 + 6 * iu * u * (x2 - x1) + 3 * u * u * (1.0f - x2);
+        if (fabsf(dx) < 1e-5f)
+            break;
+        u = LV_CLAMP(0.0f, u - x / dx, 1.0f);
     }
+    const float iu = 1.0f - u;
+    return 3 * iu * iu * u * y1 + 3 * iu * u * u * y2 + u * u * u;
 }
-
-// The controlled pump value over time, simulated like the Stock profile preview (pro profiles only).
-std::vector<lv_point_t> simulateProfileCurve(const Profile &profile) {
-    std::vector<lv_point_t> points;
-    const float total = profile.getTotalDuration();
-    if (profile.type != "pro" || profile.phases.empty() || total <= 0.0f)
-        return points;
-    float values[CURVE_POINTS] = {};
-    int out = 0;
-    float maxValue = 1.0f;
-    size_t phaseIndex = 0;
-    float time = 0.0f, phaseTime = 0.0f;
-    float currentPressure = 0.0f, currentFlow = 0.0f, startPressure = 0.0f, startFlow = 0.0f;
-    float effectivePressure = profile.phases[0].pumpAdvanced.pressure;
-    float effectiveFlow = profile.phases[0].pumpAdvanced.flow;
-    constexpr float STEP = 0.1f;
-    while (phaseIndex < profile.phases.size() && out < CURVE_POINTS) {
-        const Phase &phase = profile.phases[phaseIndex];
-        const bool simple = phase.pumpIsSimple;
-        const bool isPressure = !simple && phase.pumpAdvanced.target == PumpTarget::PUMP_TARGET_PRESSURE;
-        const float transition = phase.transition.duration > 0.0f ? phase.transition.duration : phase.duration;
-        const float alpha = transition > 0.0f ? easing(phaseTime / transition, phase.transition.type) : 1.0f;
-        currentFlow =
-            !simple && !isPressure ? startFlow + (effectiveFlow - startFlow) * alpha : (simple ? 0.0f : phase.pumpAdvanced.flow);
-        currentPressure = isPressure ? startPressure + (effectivePressure - startPressure) * alpha
-                                     : (simple ? 0.0f : phase.pumpAdvanced.pressure);
-        while (out < CURVE_POINTS && time >= total * out / (CURVE_POINTS - 1)) {
-            values[out] = LV_MAX(isPressure ? currentPressure : currentFlow, 0.0f);
-            maxValue = LV_MAX(maxValue, values[out]);
-            out++;
-        }
-        time += STEP;
-        phaseTime += STEP;
-        if (phaseTime >= phase.duration) {
-            phaseTime = 0.0f;
-            if (++phaseIndex < profile.phases.size()) {
-                startFlow = currentFlow;
-                startPressure = currentPressure;
-                const PumpAdvanced &next = profile.phases[phaseIndex].pumpAdvanced;
-                effectiveFlow = next.flow == -1 ? currentFlow : next.flow;
-                effectivePressure = next.pressure == -1 ? currentPressure : next.pressure;
-            }
-        }
-    }
-    // Reference card: 148 x 29 px area above the baseline at y 230.
-    for (int i = 0; i < out; i++) {
-        const lv_coord_t x = static_cast<lv_coord_t>(lroundf(148.0f * i / (CURVE_POINTS - 1)));
-        const lv_coord_t y = static_cast<lv_coord_t>(lroundf(29.0f - values[i] / (maxValue * 1.1f) * 29.0f));
-        points.push_back({x, y});
-    }
-    return points;
-}
-
-// Every standard view starts from "nothing optional visible"; setVisible only touches flags that change.
-struct Wanted {
-    bool target, targetHit, divider, progress, context, contextHit, detail, adjust, columns, rightColumn, compact, chart, action,
-        link, home;
-};
-Wanted wanted;
-bool columnsCentered = false;
 
 // ── Actions bound to widgets (stored in the widget's user data) ───────────────
 enum Action : intptr_t {
     A_NONE,
     A_PRIMARY,
     A_TARGET,
-    A_CONTEXT,
+    A_PROFILE,
     A_LINK,
     A_MINUS,
     A_PLUS,
     A_HOME,
     A_WAKE,
+    A_WATER_ACTION,
+    A_WATER_TARGET,
+    A_FLUSH_BUTTON,
     A_MENU_BREW,
     A_MENU_STEAM,
     A_MENU_WATER,
@@ -274,7 +256,28 @@ enum Action : intptr_t {
     A_QS_TARE,
 };
 
-enum Icon : intptr_t { ICON_CUP = 1, ICON_STEAM, ICON_DROP, ICON_SHOWER, ICON_POWER, ICON_POWER_STANDBY, ICON_INFO };
+// Icons drawn from the supplied SVG geometry (pa_icons.h); user data points at the icon and its tint.
+struct IconInfo {
+    const PaIcon *icon;
+    lv_color_t color;
+};
+IconInfo iconInfos[8];
+int iconInfoCount = 0;
+
+const void *iconInfo(const PaIcon *icon, lv_color_t color) {
+    IconInfo &info = iconInfos[iconInfoCount++];
+    info.icon = icon;
+    info.color = color;
+    return &info;
+}
+
+PureAdaptiveUI *instance = nullptr; // LVGL animation callbacks carry only the animated object
+
+// Show/hide decision for the shared standard page, rebuilt every render.
+struct Wanted {
+    bool target, targetHit, divider, profile, columns, rightColumn, stepper, stepperButtons, adjust, action, link, home;
+};
+Wanted wanted;
 
 } // namespace
 
@@ -284,6 +287,7 @@ enum Icon : intptr_t { ICON_CUP = 1, ICON_STEAM, ICON_DROP, ICON_SHOWER, ICON_PO
 
 PureAdaptiveUI::PureAdaptiveUI(Controller *controller, Driver *driver, PluginManager *pluginManager)
     : controller(controller), panelDriver(driver), pluginManager(pluginManager) {
+    instance = this;
     initFonts();
     const lv_coord_t width = lv_disp_get_hor_res(nullptr);
     const lv_coord_t height = lv_disp_get_ver_res(nullptr);
@@ -291,6 +295,8 @@ PureAdaptiveUI::PureAdaptiveUI(Controller *controller, Driver *driver, PluginMan
     centerY = height / 2;
     scale = static_cast<float>(LV_MIN(width, height)) / 360.0f;
     welcomeActive = !controller->getSettings().isSetupDone();
+    reducedMotion = controller->getSettings().isPureAdaptiveReducedMotion();
+    haloLevel = controller->getSettings().getPureAdaptiveHalo();
     buildUi();
     lv_scr_load(screen);
     lv_task_handler();
@@ -356,7 +362,6 @@ void PureAdaptiveUI::init() {
     pluginManager->on("profiles:profile:unfavorite", [this](Event const &) { reloadProfiles(); });
     pluginManager->on("profiles:profile:save", [this](Event const &) { reloadProfiles(); });
 
-    shotHistory = static_cast<ShotSample *>(ps_malloc(HISTORY_POINTS * sizeof(ShotSample)));
     initialized = true;
     xTaskCreatePinnedToCore(loopTask, "PureUI::loop", configMINIMAL_STACK_SIZE * 6, this, 1, &taskHandle, 1);
     xTaskCreatePinnedToCore(profileLoopTask, "PureUI::prof", configMINIMAL_STACK_SIZE * 6, this, 1, &profileTaskHandle, 0);
@@ -366,7 +371,7 @@ void PureAdaptiveUI::loopTask(void *arg) {
     auto *ui = static_cast<PureAdaptiveUI *>(arg);
     while (true) {
         ui->loop();
-        vTaskDelay(25 / portTICK_PERIOD_MS);
+        vTaskDelay(10 / portTICK_PERIOD_MS);
     }
 }
 
@@ -417,7 +422,7 @@ void PureAdaptiveUI::loop() {
             controller->onFlushRelease();
         }
     }
-    sampleShot();
+    trackProcesses();
 
     const unsigned long now = ::millis();
     const unsigned long interval = controller->isActive()  ? RENDER_RUNNING_MS
@@ -426,6 +431,8 @@ void PureAdaptiveUI::loop() {
     if (rerender || now - lastRender >= interval) {
         rerender = false;
         lastRender = now;
+        reducedMotion = controller->getSettings().isPureAdaptiveReducedMotion();
+        haloLevel = controller->getSettings().getPureAdaptiveHalo();
         render();
     }
     lv_task_handler();
@@ -455,13 +462,76 @@ void PureAdaptiveUI::loopProfiles() {
         card.volume = profile.getTotalVolume();
         card.duration = profile.getTotalDuration();
         card.volumetric = profile.isVolumetric();
-        card.curve = simulateProfileCurve(profile);
         cards.emplace_back(std::move(card));
     }
     std::lock_guard<std::mutex> guard(profilesMutex);
     profiles = std::move(cards);
     profilesGeneration++;
     rerender = true;
+}
+
+// Follows the running brew or flush so the UI can report how it ended: the controller clears a flush at once
+// and does not stamp the end of a shot that was stopped by hand.
+void PureAdaptiveUI::trackProcesses() {
+    std::lock_guard<std::recursive_mutex> guard(controller->getProcessLock());
+    Process *process = controller->getProcess();
+    const unsigned long now = ::millis();
+    if (process != nullptr && process->getType() == MODE_BREW && process->isActive()) {
+        auto *bp = static_cast<BrewProcess *>(process);
+        const float elapsed = bp->processStarted > 0 && now >= bp->processStarted ? (now - bp->processStarted) / 1000.0f : 0.0f;
+        if (bp->isUtility()) {
+            if (bp->processStarted != trackedFlush) {
+                trackedFlush = bp->processStarted;
+                flushStoppedByUi = false;
+                flushDuration = controller->getSettings().getFlushDuration();
+                flushCompleteUntil = 0;
+            }
+            flushElapsed = elapsed;
+        } else {
+            if (bp->processStarted != trackedShot) {
+                trackedShot = bp->processStarted;
+                shotEnded = shotAborted = shotWeighed = false;
+                peakPressure = 0.0f;
+                shotWeight = -1.0f;
+            }
+            shotElapsed = elapsed;
+            if (bp->target == ProcessTarget::VOLUMETRIC || controller->isVolumetricAvailable()) {
+                shotWeighed = true;
+                shotWeight = static_cast<float>(bp->currentVolume);
+            }
+            if (controller->getSystemInfo().capabilities.pressure)
+                peakPressure = LV_MAX(peakPressure, controller->getCurrentPressure());
+        }
+        return;
+    }
+    if (trackedFlush != 0) {
+        // Success only when a timed flush ran its configured duration and nobody stopped it from the screen.
+        const bool success = !flushStoppedByUi && flushDuration > 0 && flushElapsed >= flushDuration - 0.3f;
+        trackedFlush = 0;
+        if (success) {
+            flushCompleteUntil = now + FLUSH_COMPLETE_MS;
+            pulseHalo();
+        }
+        rerender = true;
+    }
+    if (trackedShot != 0 && !shotEnded) {
+        shotEnded = true;
+        Process *last = controller->getLastProcess();
+        if (last != nullptr && last->getType() == MODE_BREW && static_cast<BrewProcess *>(last)->processStarted == trackedShot) {
+            auto *bp = static_cast<BrewProcess *>(last);
+            // A shot stopped by hand is still in its running phase; one that finished on its own is not.
+            shotAborted = bp->isActive();
+            if (!shotAborted && bp->finished > bp->processStarted)
+                shotElapsed = (bp->finished - bp->processStarted) / 1000.0f;
+            if (shotWeighed)
+                shotWeight = static_cast<float>(bp->currentVolume);
+            if (!shotAborted)
+                pulseHalo();
+        } else {
+            shotAborted = true;
+        }
+        rerender = true;
+    }
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -487,18 +557,22 @@ void PureAdaptiveUI::placeText(lv_obj_t *label, float x, float baseline, float w
 // Building
 // ═════════════════════════════════════════════════════════════════════════════
 
-lv_obj_t *PureAdaptiveUI::makePage() {
+lv_obj_t *PureAdaptiveUI::makePage(bool opaque) {
     lv_obj_t *page = lv_obj_create(screen);
     lv_obj_remove_style_all(page);
     lv_obj_set_size(page, LV_PCT(100), LV_PCT(100));
+    if (opaque) { // overlays slide over the page below and must hide it
+        lv_obj_set_style_bg_color(page, C_BG, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(page, LV_OPA_COVER, LV_PART_MAIN);
+    }
     lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
     return page;
 }
 
-lv_obj_t *PureAdaptiveUI::makeLabel(lv_obj_t *parent, const lv_font_t *f, lv_color_t color) {
+lv_obj_t *PureAdaptiveUI::makeLabel(lv_obj_t *parent, const lv_font_t *f) {
     lv_obj_t *label = lv_label_create(parent);
     lv_obj_set_style_text_font(label, f, LV_PART_MAIN);
-    lv_obj_set_style_text_color(label, color, LV_PART_MAIN);
+    lv_obj_set_style_text_color(label, palette(Tone::Brew).main, LV_PART_MAIN);
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
     lv_label_set_text(label, "");
     return label;
@@ -514,36 +588,40 @@ lv_obj_t *PureAdaptiveUI::makeHit(lv_obj_t *parent, float x, float y, float w, f
     return hit;
 }
 
-lv_obj_t *PureAdaptiveUI::makePill(lv_obj_t *parent, float x, float y, float w, float h, float r, lv_color_t bg) {
+lv_obj_t *PureAdaptiveUI::makePill(lv_obj_t *parent, float x, float y, float w, float h, float r) {
     lv_obj_t *pill = makeHit(parent, x, y, w, h);
     lv_obj_set_style_radius(pill, L(r), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(pill, bg, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(pill, C_SURFACE, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(pill, LV_OPA_70, LV_PART_MAIN | LV_STATE_PRESSED);
     return pill;
 }
 
-lv_obj_t *PureAdaptiveUI::makeHomeIndicator(lv_obj_t *parent) {
-    // Starts below the secondary link (y 294-320) that shares this area on the shot views.
-    lv_obj_t *hit = makeHit(parent, 120, 321, 120, 26);
+lv_obj_t *PureAdaptiveUI::makeHome(lv_obj_t *parent, lv_obj_t **bar) {
+    // Starts below the area of a secondary link (y 294-320).
+    lv_obj_t *hit = makeHit(parent, 120, 318, 120, 28);
     lv_obj_set_user_data(hit, reinterpret_cast<void *>(A_HOME));
-    lv_obj_t *bar = lv_obj_create(hit);
-    lv_obj_remove_style_all(bar);
-    lv_obj_set_pos(bar, X(157) - X(120), Y(326) - Y(321));
-    lv_obj_set_size(bar, L(46), LV_MAX(L(4), 4));
-    lv_obj_set_style_radius(bar, L(2), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(bar, C_INDICATOR, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_t *b = lv_obj_create(hit);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_pos(b, X(157) - X(120), Y(326) - Y(318));
+    lv_obj_set_size(b, L(46), LV_MAX(L(4), 4));
+    lv_obj_set_style_radius(b, L(2), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, palette(Tone::Brew).main, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+    if (bar != nullptr)
+        *bar = b;
     return hit;
 }
 
-static lv_obj_t *makeIcon(lv_obj_t *parent, Icon icon, lv_coord_t cx, lv_coord_t cy, lv_coord_t size, lv_event_cb_t drawCb) {
+// cx/cy in the parent's pixels; size is the icon's side in reference units (the SVG grid is 32).
+lv_obj_t *PureAdaptiveUI::makeIcon(lv_obj_t *parent, const void *info, float cx, float cy, float size) {
     lv_obj_t *obj = lv_obj_create(parent);
     lv_obj_remove_style_all(obj);
-    lv_obj_set_size(obj, size, size);
-    lv_obj_set_pos(obj, cx - size / 2, cy - size / 2);
-    lv_obj_set_user_data(obj, reinterpret_cast<void *>(icon));
-    lv_obj_add_event_cb(obj, drawCb, LV_EVENT_DRAW_MAIN, nullptr);
+    const lv_coord_t side = L(size);
+    lv_obj_set_size(obj, side, side);
+    lv_obj_set_pos(obj, static_cast<lv_coord_t>(cx) - side / 2, static_cast<lv_coord_t>(cy) - side / 2);
+    lv_obj_set_user_data(obj, const_cast<void *>(info));
+    lv_obj_add_event_cb(obj, iconDrawCb, LV_EVENT_DRAW_MAIN, this);
     return obj;
 }
 
@@ -556,34 +634,41 @@ void PureAdaptiveUI::buildUi() {
     lv_obj_add_flag(screen, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_USER_1);
     lv_obj_add_event_cb(screen, gestureCb, LV_EVENT_GESTURE, this);
 
+    // The halo sits behind every page and never takes input.
+    haloObj = lv_obj_create(screen);
+    lv_obj_remove_style_all(haloObj);
+    lv_obj_set_size(haloObj, LV_PCT(100), LV_PCT(100));
+    lv_obj_add_event_cb(haloObj, haloDrawCb, LV_EVENT_DRAW_MAIN, this);
+    haloColor = palette(Tone::Brew).main;
+
     buildStdPage();
+    buildWaterPage();
+    buildFlushPage();
     buildStandby();
     buildMenu();
     buildProfiles();
     buildQuickSettings();
     prepareTree(screen);
+
+    motionTimer = lv_timer_create(motionTimerCb, MOTION_TICK_MS, this);
 }
 
 void PureAdaptiveUI::buildStdPage() {
     StdPage &p = pg;
-    p.root = makePage();
+    p.root = makePage(false);
 
-    p.heading = makeLabel(p.root, font(F16B), C_SECONDARY);
+    p.heading = makeLabel(p.root, font(F16B));
     lv_obj_set_style_text_letter_space(p.heading, L(2), LV_PART_MAIN);
-    placeText(p.heading, 180, 51, 240, LV_TEXT_ALIGN_CENTER);
-    p.status = makeLabel(p.root, font(F18), C_SECONDARY);
-    placeText(p.status, 180, 80, 250, LV_TEXT_ALIGN_CENTER);
-
-    p.hero = makeLabel(p.root, font(F96), C_PRIMARY);
+    placeText(p.heading, 180, 51, 260, LV_TEXT_ALIGN_CENTER);
+    p.status = makeLabel(p.root, font(F18));
+    placeText(p.status, 180, 80, 260, LV_TEXT_ALIGN_CENTER);
+    p.hero = makeLabel(p.root, font(F96));
     lv_label_set_long_mode(p.hero, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(p.hero, LV_SIZE_CONTENT);
     lv_obj_set_style_text_letter_space(p.hero, -L(4), LV_PART_MAIN);
-    p.heroUnit = makeLabel(p.root, font(F40), C_PRIMARY);
-    lv_label_set_long_mode(p.heroUnit, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(p.heroUnit, LV_SIZE_CONTENT);
+    placeText(p.hero, 180, 153, 340, LV_TEXT_ALIGN_CENTER);
 
-    p.target = makeLabel(p.root, font(F20), C_SECONDARY);
-    placeText(p.target, 180, 177, 260, LV_TEXT_ALIGN_CENTER);
+    p.target = makeLabel(p.root, font(F20));
+    placeText(p.target, 180, 177, 270, LV_TEXT_ALIGN_CENTER);
     p.targetHit = makeHit(p.root, 90, 158, 180, 30);
     lv_obj_set_user_data(p.targetHit, reinterpret_cast<void *>(A_TARGET));
 
@@ -594,179 +679,226 @@ void PureAdaptiveUI::buildStdPage() {
     lv_obj_set_style_bg_color(p.divider, C_DIVIDER, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(p.divider, LV_OPA_COVER, LV_PART_MAIN);
 
-    p.progressTrack = lv_obj_create(p.root);
-    lv_obj_remove_style_all(p.progressTrack);
-    lv_obj_set_pos(p.progressTrack, X(105), Y(189));
-    lv_obj_set_size(p.progressTrack, L(150), L(4));
-    lv_obj_set_style_radius(p.progressTrack, L(2), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(p.progressTrack, C_DIVIDER, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(p.progressTrack, LV_OPA_COVER, LV_PART_MAIN);
-    p.progressFill = lv_obj_create(p.progressTrack);
-    lv_obj_remove_style_all(p.progressFill);
-    lv_obj_set_size(p.progressFill, 0, L(4));
-    lv_obj_set_style_radius(p.progressFill, L(2), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(p.progressFill, C_READY, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(p.progressFill, LV_OPA_COVER, LV_PART_MAIN);
+    // Profile row: 14 px name with a quiet chevron, the whole row tappable (66..294 x 196..244)
+    p.profile = makeLabel(p.root, font(F20));
+    placeText(p.profile, 173, 225, 230, LV_TEXT_ALIGN_CENTER);
+    p.profileHit = makeHit(p.root, 66, 196, 228, 48);
+    lv_obj_set_user_data(p.profileHit, reinterpret_cast<void *>(A_PROFILE));
 
-    p.context = makeLabel(p.root, font(F22), C_PRIMARY);
-    placeText(p.context, 180, 215, 230, LV_TEXT_ALIGN_CENTER);
-    p.contextHit = makeHit(p.root, 72, 196, 216, 29);
-    lv_obj_set_user_data(p.contextHit, reinterpret_cast<void *>(A_CONTEXT));
-    p.detail = makeLabel(p.root, font(F16), C_SECONDARY);
-    placeText(p.detail, 180, 235, 230, LV_TEXT_ALIGN_CENTER);
+    // Metric columns (shot and completion)
+    p.leftValue = makeLabel(p.root, font(F30));
+    p.leftLabel = makeLabel(p.root, font(F16));
+    p.rightValue = makeLabel(p.root, font(F30));
+    p.rightLabel = makeLabel(p.root, font(F16));
+    placeText(p.rightValue, 245, 222, 130, LV_TEXT_ALIGN_CENTER);
+    placeText(p.rightLabel, 245, 239, 130, LV_TEXT_ALIGN_CENTER);
 
-    // −/+ adjust row (Steam, Water, editors)
-    p.minus = makePill(p.root, 93, 201, 38, 38, 19, C_SURFACE);
+    // Steam target stepper pill (91,197 178x38 r19)
+    p.stepper = lv_obj_create(p.root);
+    lv_obj_remove_style_all(p.stepper);
+    lv_obj_set_pos(p.stepper, X(91), Y(197));
+    lv_obj_set_size(p.stepper, L(178), L(38));
+    lv_obj_set_style_radius(p.stepper, L(19), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(p.stepper, LV_OPA_COVER, LV_PART_MAIN);
+    p.stepperValue = makeLabel(p.root, font(F20));
+    placeText(p.stepperValue, 180, 214, 100, LV_TEXT_ALIGN_CENTER);
+    p.stepperCaption = makeLabel(p.root, font(F12));
+    placeText(p.stepperCaption, 180, 227, 100, LV_TEXT_ALIGN_CENTER);
+    p.stepperMinus = makeHit(p.root, 91, 197, 48, 38);
+    lv_obj_set_user_data(p.stepperMinus, reinterpret_cast<void *>(A_MINUS));
+    lv_obj_t *sm = makeLabel(p.stepperMinus, font(F34));
+    lv_label_set_text(sm, MINUS_SIGN);
+    lv_obj_align(sm, LV_ALIGN_CENTER, L(-2), 0);
+    p.stepperPlus = makeHit(p.root, 221, 197, 48, 38);
+    lv_obj_set_user_data(p.stepperPlus, reinterpret_cast<void *>(A_PLUS));
+    lv_obj_t *sp = makeLabel(p.stepperPlus, font(F34));
+    lv_label_set_text(sp, "+");
+    lv_obj_align(sp, LV_ALIGN_CENTER, L(2), 0);
+
+    // Editor −/+ circles (93,201 and 229,201; 38 px)
+    p.minus = makePill(p.root, 93, 201, 38, 38, 19);
     lv_obj_set_user_data(p.minus, reinterpret_cast<void *>(A_MINUS));
-    lv_obj_t *minusLabel = makeLabel(p.minus, font(F34), C_PRIMARY);
+    lv_obj_t *minusLabel = makeLabel(p.minus, font(F34));
     lv_label_set_text(minusLabel, MINUS_SIGN);
     lv_obj_center(minusLabel);
-    p.plus = makePill(p.root, 229, 201, 38, 38, 19, C_SURFACE);
+    p.plus = makePill(p.root, 229, 201, 38, 38, 19);
     lv_obj_set_user_data(p.plus, reinterpret_cast<void *>(A_PLUS));
-    lv_obj_t *plusLabel = makeLabel(p.plus, font(F34), C_PRIMARY);
+    lv_obj_t *plusLabel = makeLabel(p.plus, font(F34));
     lv_label_set_text(plusLabel, "+");
     lv_obj_center(plusLabel);
-    p.adjustLabel = makeLabel(p.root, font(F16), C_SECONDARY);
+    p.adjustLabel = makeLabel(p.root, font(F16));
     placeText(p.adjustLabel, 180, 225, 90, LV_TEXT_ALIGN_CENTER);
 
-    // Two metric columns (active shot, complete) — or one centred column (flush, no pressure sensor)
-    p.leftValue = makeLabel(p.root, font(F26), C_PRIMARY);
-    p.leftLabel = makeLabel(p.root, font(F16), C_SECONDARY);
-    p.rightValue = makeLabel(p.root, font(F26), C_PRIMARY);
-    p.rightLabel = makeLabel(p.root, font(F16), C_SECONDARY);
-    placeText(p.rightValue, 247, 221, 120, LV_TEXT_ALIGN_CENTER);
-    placeText(p.rightLabel, 247, 238, 120, LV_TEXT_ALIGN_CENTER);
-
-    // Chart view: compact time / weight above the live chart
-    p.compactLeft = makeLabel(p.root, font(F34), C_PRIMARY);
-    placeText(p.compactLeft, 119, 111, 120, LV_TEXT_ALIGN_CENTER);
-    p.compactRight = makeLabel(p.root, font(F34), C_READY);
-    placeText(p.compactRight, 241, 111, 120, LV_TEXT_ALIGN_CENTER);
-    setupShotChart(p.root);
-
-    p.action = makePill(p.root, 101, 250, 158, 42, 21, C_PRIMARY);
+    // Primary capsule: filled Start or Dark Outline Stop, same geometry
+    p.action = makePill(p.root, 101, 250, 158, 42, 21);
     lv_obj_set_user_data(p.action, reinterpret_cast<void *>(A_PRIMARY));
     lv_obj_set_ext_click_area(p.action, L(6));
-    p.actionLabel = makeLabel(p.action, font(F22B), C_BG);
+    lv_obj_set_style_border_width(p.action, LV_MAX(L(1.2f), 1), LV_PART_MAIN);
+    p.actionLabel = makeLabel(p.action, font(F20B));
     lv_label_set_long_mode(p.actionLabel, LV_LABEL_LONG_CLIP);
     lv_obj_center(p.actionLabel);
 
-    p.link = makeLabel(p.root, font(F16), C_SECONDARY);
-    placeText(p.link, 180, 310, 136, LV_TEXT_ALIGN_CENTER);
-    p.linkHit = makeHit(p.root, 112, 294, 136, 26);
+    p.link = makeLabel(p.root, font(F16));
+    placeText(p.link, 180, 312, 136, LV_TEXT_ALIGN_CENTER);
+    p.linkHit = makeHit(p.root, 112, 296, 136, 24);
     lv_obj_set_user_data(p.linkHit, reinterpret_cast<void *>(A_LINK));
 
-    p.homeHit = makeHomeIndicator(p.root);
+    p.home = makeHome(p.root, &p.homeBar);
+    setTone(Tone::Brew);
 }
 
-void PureAdaptiveUI::setupShotChart(lv_obj_t *parent) {
-    lv_obj_t *chart = lv_chart_create(parent);
-    pg.chart = chart;
-    lv_obj_set_pos(chart, X(84), Y(126));
-    lv_obj_set_size(chart, L(192), L(62));
-    lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_border_width(chart, 0, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(chart, 0, LV_PART_MAIN);
-    lv_obj_set_style_radius(chart, 0, LV_PART_MAIN);
-    lv_obj_set_style_line_color(chart, C_GRID, LV_PART_MAIN);
-    lv_obj_set_style_line_width(chart, 1, LV_PART_MAIN);
-    lv_obj_set_style_line_dash_width(chart, L(3), LV_PART_MAIN);
-    lv_obj_set_style_line_dash_gap(chart, L(4), LV_PART_MAIN);
-    lv_obj_set_style_line_width(chart, L(3), LV_PART_ITEMS);
-    lv_obj_set_style_size(chart, 0, LV_PART_INDICATOR);
-    lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
-    lv_chart_set_div_line_count(chart, 3, 0);
-    lv_chart_set_point_count(chart, CHART_POINTS);
-    lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, CHART_SCALE);
-    lv_chart_set_update_mode(chart, LV_CHART_UPDATE_MODE_SHIFT);
-    seriesTarget = lv_chart_add_series(chart, C_TARGET_LINE, LV_CHART_AXIS_PRIMARY_Y);
-    seriesWeight = lv_chart_add_series(chart, C_READY, LV_CHART_AXIS_PRIMARY_Y);
-    seriesPressure = lv_chart_add_series(chart, C_LIVE, LV_CHART_AXIS_PRIMARY_Y);
-    lv_chart_set_ext_y_array(chart, seriesTarget, pointsTarget);
-    lv_chart_set_ext_y_array(chart, seriesWeight, pointsWeight);
-    lv_chart_set_ext_y_array(chart, seriesPressure, pointsPressure);
-    for (int i = 0; i < CHART_POINTS; i++)
-        pointsTarget[i] = pointsWeight[i] = pointsPressure[i] = LV_CHART_POINT_NONE;
-    lv_obj_add_event_cb(chart, chartDrawCb, LV_EVENT_DRAW_PART_BEGIN, this);
+void PureAdaptiveUI::buildWaterPage() {
+    const Palette &w = palette(Tone::Water);
+    waterPage = makePage(false);
+    lv_obj_t *heading = makeLabel(waterPage, font(F16));
+    lv_obj_set_style_text_letter_space(heading, L(2), LV_PART_MAIN);
+    lv_obj_set_style_text_color(heading, w.main, LV_PART_MAIN);
+    lv_label_set_text(heading, "HOT WATER");
+    placeText(heading, 180, 51, 220, LV_TEXT_ALIGN_CENTER);
+
+    // Drop outline, highlight and (while running) a symbolic wave: x 151..209, y 72..156
+    waterDrop = lv_obj_create(waterPage);
+    lv_obj_remove_style_all(waterDrop);
+    lv_obj_set_pos(waterDrop, X(146), Y(68));
+    lv_obj_set_size(waterDrop, L(68), L(92));
+    lv_obj_add_event_cb(waterDrop, dropDrawCb, LV_EVENT_DRAW_MAIN, this);
+
+    waterHero = makeLabel(waterPage, font(F64));
+    lv_label_set_long_mode(waterHero, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_letter_space(waterHero, -L(2), LV_PART_MAIN);
+    lv_obj_set_style_text_color(waterHero, w.hero, LV_PART_MAIN);
+    placeText(waterHero, 180, 208, 300, LV_TEXT_ALIGN_CENTER);
+    waterSub = makeLabel(waterPage, font(F18));
+    lv_obj_set_style_text_color(waterSub, w.main, LV_PART_MAIN);
+    placeText(waterSub, 180, 231, 260, LV_TEXT_ALIGN_CENTER);
+    waterSubHit = makeHit(waterPage, 100, 214, 160, 26);
+    lv_obj_set_user_data(waterSubHit, reinterpret_cast<void *>(A_WATER_TARGET));
+
+    waterAction = makePill(waterPage, 101, 254, 158, 42, 21);
+    lv_obj_set_user_data(waterAction, reinterpret_cast<void *>(A_WATER_ACTION));
+    lv_obj_set_ext_click_area(waterAction, L(6));
+    lv_obj_set_style_border_width(waterAction, LV_MAX(L(1.2f), 1), LV_PART_MAIN);
+    waterActionLabel = makeLabel(waterAction, font(F20B));
+    lv_label_set_long_mode(waterActionLabel, LV_LABEL_LONG_CLIP);
+    lv_obj_center(waterActionLabel);
+    lv_obj_t *bar = nullptr;
+    waterHome = makeHome(waterPage, &bar);
+    lv_obj_set_style_bg_color(bar, w.main, LV_PART_MAIN);
+    applyButtonMix(waterAction, 0);
+}
+
+void PureAdaptiveUI::buildFlushPage() {
+    const Palette &f = palette(Tone::Flush);
+    flushPage = makePage(false);
+    lv_obj_t *heading = makeLabel(flushPage, font(F16));
+    lv_obj_set_style_text_letter_space(heading, L(2), LV_PART_MAIN);
+    lv_obj_set_style_text_color(heading, f.main, LV_PART_MAIN);
+    lv_label_set_text(heading, "FLUSH");
+    placeText(heading, 180, 51, 200, LV_TEXT_ALIGN_CENTER);
+
+    // Group head and spray strokes: x 140..220, y 85..142
+    flushSpray = lv_obj_create(flushPage);
+    lv_obj_remove_style_all(flushSpray);
+    lv_obj_set_pos(flushSpray, X(136), Y(80));
+    lv_obj_set_size(flushSpray, L(88), L(66));
+    lv_obj_add_event_cb(flushSpray, sprayDrawCb, LV_EVENT_DRAW_MAIN, this);
+
+    flushHero = makeLabel(flushPage, font(F57));
+    lv_label_set_long_mode(flushHero, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_letter_space(flushHero, -L(1.5f), LV_PART_MAIN);
+    lv_obj_set_style_text_color(flushHero, f.hero, LV_PART_MAIN);
+    placeText(flushHero, 180, 173, 300, LV_TEXT_ALIGN_CENTER);
+    flushSub = makeLabel(flushPage, font(F18));
+    lv_obj_set_style_text_color(flushSub, f.main, LV_PART_MAIN);
+    placeText(flushSub, 180, 197, 260, LV_TEXT_ALIGN_CENTER);
+
+    // Round Start/Stop (centre 180,257, r 43), drawn so fill, ring and glyph can blend in 220 ms
+    flushButton = makeHit(flushPage, 137, 214, 86, 86);
+    lv_obj_set_user_data(flushButton, reinterpret_cast<void *>(A_FLUSH_BUTTON));
+    lv_obj_add_event_cb(flushButton, flushButtonDrawCb, LV_EVENT_DRAW_MAIN, this);
+    lv_obj_set_ext_click_area(flushButton, L(6));
+    flushCaption = makeLabel(flushPage, font(F16));
+    lv_obj_set_style_text_color(flushCaption, f.main, LV_PART_MAIN);
+    placeText(flushCaption, 180, 313, 160, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t *bar = nullptr;
+    flushHome = makeHome(flushPage, &bar);
+    lv_obj_set_style_bg_color(bar, f.main, LV_PART_MAIN);
+    // The caption ends at y 317; the indicator's touch area starts just below it.
+    lv_obj_set_y(flushHome, Y(320));
+    lv_obj_set_y(bar, Y(326) - Y(320));
 }
 
 void PureAdaptiveUI::buildStandby() {
-    standbyPage = makePage();
+    standbyPage = makePage(true);
     lv_obj_add_flag(standbyPage, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_USER_1);
     lv_obj_set_user_data(standbyPage, reinterpret_cast<void *>(A_WAKE));
     lv_obj_add_event_cb(standbyPage, eventCb, LV_EVENT_ALL, this);
-
-    lv_obj_t *heading = makeLabel(standbyPage, font(F16), C_STANDBY_HEAD);
-    lv_obj_set_style_text_letter_space(heading, L(2.5f), LV_PART_MAIN);
-    lv_label_set_text(heading, "STANDBY");
-    placeText(heading, 180, 89, 200, LV_TEXT_ALIGN_CENTER);
-    standbyClock = makeLabel(standbyPage, font(F120), C_STANDBY_CLOCK);
+    standbyDate = makeLabel(standbyPage, font(F20));
+    lv_obj_set_style_text_letter_space(standbyDate, L(0.25f), LV_PART_MAIN);
+    lv_obj_set_style_text_color(standbyDate, C_DATE, LV_PART_MAIN);
+    placeText(standbyDate, 180, 126, 280, LV_TEXT_ALIGN_CENTER);
+    standbyClock = makeLabel(standbyPage, font(F123));
     lv_label_set_long_mode(standbyClock, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_letter_space(standbyClock, -L(5), LV_PART_MAIN);
-    placeText(standbyClock, 180, 187, 300, LV_TEXT_ALIGN_CENTER);
-    standbyDate = makeLabel(standbyPage, font(F20), C_STANDBY_DATE);
-    placeText(standbyDate, 180, 220, 280, LV_TEXT_ALIGN_CENTER);
-
-    lv_obj_t *iconBg = lv_obj_create(standbyPage);
-    lv_obj_remove_style_all(iconBg);
-    lv_obj_set_pos(iconBg, X(160), Y(264));
-    lv_obj_set_size(iconBg, L(40), L(40));
-    lv_obj_set_style_radius(iconBg, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(iconBg, C_STANDBY_ICON_BG, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(iconBg, LV_OPA_COVER, LV_PART_MAIN);
-    makeIcon(standbyPage, ICON_POWER_STANDBY, X(180), Y(284), L(40), iconDrawCb);
+    lv_obj_set_style_text_color(standbyClock, C_CLOCK, LV_PART_MAIN);
+    placeText(standbyClock, 180, 211, 320, LV_TEXT_ALIGN_CENTER);
 }
 
 void PureAdaptiveUI::buildMenu() {
-    menuPage = makePage();
-    lv_obj_t *heading = makeLabel(menuPage, font(F16B), C_SECONDARY);
+    menuPage = makePage(true);
+    lv_obj_t *heading = makeLabel(menuPage, font(F16B));
     lv_obj_set_style_text_letter_space(heading, L(2), LV_PART_MAIN);
+    lv_obj_set_style_text_color(heading, C_NEUTRAL, LV_PART_MAIN);
     lv_label_set_text(heading, "MODES");
     placeText(heading, 180, 55, 200, LV_TEXT_ALIGN_CENTER);
 
     struct Card {
         float x, y;
         const char *label;
-        Icon icon;
+        const PaIcon *icon;
+        Tone tone;
         Action action;
     };
-    const Card cards[4] = {{75, 77, "Brew", ICON_CUP, A_MENU_BREW},
-                           {187, 77, "Steam", ICON_STEAM, A_MENU_STEAM},
-                           {75, 183, "Water", ICON_DROP, A_MENU_WATER},
-                           {187, 183, "Flush", ICON_SHOWER, A_MENU_FLUSH}};
-    for (int i = 0; i < 4; i++) {
-        const Card &c = cards[i];
-        lv_obj_t *card = makePill(menuPage, c.x, c.y, 98, 95, 25, C_SURFACE);
+    const Card cards[4] = {{75, 77, "Brew", &PA_ICON_BREW, Tone::Brew, A_MENU_BREW},
+                           {187, 77, "Steam", &PA_ICON_STEAM, Tone::Steam, A_MENU_STEAM},
+                           {75, 183, "Water", &PA_ICON_WATER, Tone::Water, A_MENU_WATER},
+                           {187, 183, "Flush", &PA_ICON_FLUSH, Tone::Flush, A_MENU_FLUSH}};
+    for (const Card &c : cards) {
+        const Palette &pal = palette(c.tone);
+        lv_obj_t *card = makePill(menuPage, c.x, c.y, 98, 95, 23);
+        lv_obj_set_style_bg_color(card, pal.surface, LV_PART_MAIN);
         lv_obj_set_user_data(card, reinterpret_cast<void *>(c.action));
-        menuCards[i] = card;
-        makeIcon(card, c.icon, L(49), L(43), L(56), iconDrawCb);
-        lv_obj_t *label = makeLabel(card, font(F20), C_PRIMARY);
+        // The SVG is drawn at scale 1.125 from (x+31, y+20): a 36-unit box centred 49 / 38 into the tile.
+        makeIcon(card, iconInfo(c.icon, pal.strong), L(49), L(38), 36);
+        lv_obj_t *label = makeLabel(card, font(F20));
+        lv_obj_set_style_text_color(label, pal.strong, LV_PART_MAIN);
         lv_label_set_text(label, c.label);
-        const lv_font_t *f = font(F20);
         lv_obj_set_width(label, L(98));
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+        const lv_font_t *f = font(F20);
         lv_obj_set_pos(label, 0, L(77) - (f->line_height - f->base_line));
     }
-
-    menuStandby = makeHit(menuPage, 150, 288, 60, 28);
-    lv_obj_set_user_data(menuStandby, reinterpret_cast<void *>(A_MENU_STANDBY));
-    makeIcon(menuStandby, ICON_POWER, L(30), L(15), L(28), iconDrawCb);
-    // Secondary entry to network/version info (the Stock info screen); Grind stays in the Stock layout.
-    menuInfo = makeHit(menuPage, 220, 288, 36, 28);
-    lv_obj_set_user_data(menuInfo, reinterpret_cast<void *>(A_MENU_INFO));
-    makeIcon(menuInfo, ICON_INFO, L(18), L(15), L(28), iconDrawCb);
-    makeHomeIndicator(menuPage);
+    lv_obj_t *standby = makeHit(menuPage, 124, 279, 52, 43);
+    lv_obj_set_user_data(standby, reinterpret_cast<void *>(A_MENU_STANDBY));
+    makeIcon(standby, iconInfo(&PA_ICON_POWER, C_NEUTRAL), L(26), L(21.5f), 23);
+    lv_obj_t *info = makeHit(menuPage, 184, 279, 52, 43);
+    lv_obj_set_user_data(info, reinterpret_cast<void *>(A_MENU_INFO));
+    makeIcon(info, iconInfo(&PA_ICON_INFO, C_NEUTRAL), L(26), L(21.5f), 23);
+    lv_obj_t *bar = nullptr;
+    makeHome(menuPage, &bar);
+    lv_obj_set_style_bg_color(bar, C_NEUTRAL, LV_PART_MAIN);
 }
 
 void PureAdaptiveUI::buildProfiles() {
-    profilesPage = makePage();
-    lv_obj_t *heading = makeLabel(profilesPage, font(F16B), C_SECONDARY);
+    const Palette &b = palette(Tone::Brew);
+    profilesPage = makePage(true);
+    lv_obj_t *heading = makeLabel(profilesPage, font(F16B));
     lv_obj_set_style_text_letter_space(heading, L(2), LV_PART_MAIN);
     lv_label_set_text(heading, "PROFILES");
     placeText(heading, 180, 57, 200, LV_TEXT_ALIGN_CENTER);
 
-    auto card = [this](float x, float y, float w, float h, float r, lv_color_t color) {
-        lv_obj_t *obj = lv_obj_create(profilesPage);
+    auto card = [this](lv_obj_t *parent, float x, float y, float w, float h, float r, lv_color_t color) {
+        lv_obj_t *obj = lv_obj_create(parent);
         lv_obj_remove_style_all(obj);
         lv_obj_set_pos(obj, X(x), Y(y));
         lv_obj_set_size(obj, L(w), L(h));
@@ -775,59 +907,53 @@ void PureAdaptiveUI::buildProfiles() {
         lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
         return obj;
     };
-    profileSideLeft = card(-126, 98, 202, 145, 27, C_SURFACE_DIM);
-    profileSideRight = card(284, 98, 202, 145, 27, C_SURFACE_DIM);
-    card(84, 88, 192, 166, 28, C_SURFACE);
+    profileSideLeft = card(profilesPage, -126, 98, 202, 145, 27, C_SURFACE_DIM);
+    profileSideRight = card(profilesPage, 284, 98, 202, 145, 27, C_SURFACE_DIM);
+    card(profilesPage, 84, 88, 192, 166, 28, C_SURFACE);
+    // The card's content slides with the browse direction; the card itself stays put.
+    profileCard = lv_obj_create(profilesPage);
+    lv_obj_remove_style_all(profileCard);
+    lv_obj_set_size(profileCard, LV_PCT(100), LV_PCT(100));
 
-    profileTag = makeLabel(profilesPage, font(F16), C_SECONDARY);
+    profileTag = makeLabel(profileCard, font(F16));
     placeText(profileTag, 180, 114, 180, LV_TEXT_ALIGN_CENTER);
-    profileName = makeLabel(profilesPage, font(F26), C_PRIMARY);
-    lv_label_set_long_mode(profileName, LV_LABEL_LONG_DOT);
+    profileName = makeLabel(profileCard, font(F26));
+    lv_obj_set_style_text_color(profileName, b.hero, LV_PART_MAIN);
     lv_obj_set_style_text_line_space(profileName, L(20) - font(F26)->line_height, LV_PART_MAIN);
     placeText(profileName, 180, 143, 172, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_height(profileName, font(F26)->line_height + L(20));
-    profileMeta = makeLabel(profilesPage, font(F16), C_SECONDARY);
+    profileMeta = makeLabel(profileCard, font(F16));
     placeText(profileMeta, 180, 187, 180, LV_TEXT_ALIGN_CENTER);
 
-    lv_obj_t *base = lv_obj_create(profilesPage);
-    lv_obj_remove_style_all(base);
-    lv_obj_set_pos(base, X(106), Y(230));
-    lv_obj_set_size(base, L(148), 1);
-    lv_obj_set_style_bg_color(base, C_CURVE_BASE, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(base, LV_OPA_COVER, LV_PART_MAIN);
-    profileCurve = lv_line_create(profilesPage);
-    lv_obj_set_pos(profileCurve, X(106), Y(201));
-    lv_obj_set_size(profileCurve, L(150), L(31));
-    lv_obj_set_style_line_color(profileCurve, C_LIVE, LV_PART_MAIN);
-    lv_obj_set_style_line_width(profileCurve, L(2.8f), LV_PART_MAIN);
-    lv_obj_set_style_line_rounded(profileCurve, true, LV_PART_MAIN);
-
-    profileDots = makeLabel(profilesPage, font(F20), C_SECONDARY);
+    profileDots = makeLabel(profilesPage, font(F20));
     lv_label_set_recolor(profileDots, true);
     lv_obj_set_style_text_letter_space(profileDots, L(4), LV_PART_MAIN);
     placeText(profileDots, 180, 275, 200, LV_TEXT_ALIGN_CENTER);
 
-    profileSelect = makePill(profilesPage, 105, 285, 150, 36, 18, C_PRIMARY);
+    profileSelect = makePill(profilesPage, 105, 285, 150, 36, 18);
+    lv_obj_set_style_bg_color(profileSelect, b.hero, LV_PART_MAIN);
     lv_obj_set_user_data(profileSelect, reinterpret_cast<void *>(A_PROFILE_SELECT));
-    profileSelectLabel = makeLabel(profileSelect, font(F20), C_BG);
+    profileSelectLabel = makeLabel(profileSelect, font(F20B));
+    lv_obj_set_style_text_color(profileSelectLabel, C_BG, LV_PART_MAIN);
     lv_obj_center(profileSelectLabel);
 
     profilePrev = makeHit(profilesPage, 22, 140, 50, 60);
     lv_obj_set_user_data(profilePrev, reinterpret_cast<void *>(A_PROFILE_PREV));
-    lv_obj_t *prev = makeLabel(profilePrev, font(F34), C_SECONDARY);
+    lv_obj_t *prev = makeLabel(profilePrev, font(F34));
     lv_label_set_text(prev, CHEVRON_L);
     lv_obj_center(prev);
     profileNext = makeHit(profilesPage, 288, 140, 50, 60);
     lv_obj_set_user_data(profileNext, reinterpret_cast<void *>(A_PROFILE_NEXT));
-    lv_obj_t *next = makeLabel(profileNext, font(F34), C_SECONDARY);
+    lv_obj_t *next = makeLabel(profileNext, font(F34));
     lv_label_set_text(next, CHEVRON_R);
     lv_obj_center(next);
-    makeHomeIndicator(profilesPage);
+    makeHome(profilesPage, nullptr);
 }
 
 void PureAdaptiveUI::buildQuickSettings() {
-    qsPage = makePage();
-    lv_obj_t *heading = makeLabel(qsPage, font(F16B), C_SECONDARY);
+    const Palette &b = palette(Tone::Brew);
+    qsPage = makePage(true);
+    lv_obj_t *heading = makeLabel(qsPage, font(F16B));
     lv_obj_set_style_text_letter_space(heading, L(1.5f), LV_PART_MAIN);
     lv_label_set_text(heading, "QUICK SETTINGS");
     placeText(heading, 180, 55, 240, LV_TEXT_ALIGN_CENTER);
@@ -835,30 +961,33 @@ void PureAdaptiveUI::buildQuickSettings() {
     const Action actions[3] = {A_QS_TEMPERATURE, A_QS_TARGET, A_NONE};
     for (int i = 0; i < 3; i++) {
         const float y = 79 + 60 * i;
-        qsRows[i] = makePill(qsPage, 69, y, 222, 52, 19, C_SURFACE);
-        lv_obj_set_user_data(qsRows[i], reinterpret_cast<void *>(actions[i]));
-        qsLabels[i] = makeLabel(qsPage, font(F18), C_ROW_LABEL);
+        lv_obj_t *row = makePill(qsPage, 69, y, 222, 52, 19);
+        lv_obj_set_user_data(row, reinterpret_cast<void *>(actions[i]));
+        if (actions[i] == A_NONE) // stop mode follows the profile and scale; display only
+            lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_USER_1);
+        qsLabels[i] = makeLabel(qsPage, font(F18));
+        lv_obj_set_style_text_color(qsLabels[i], C_ROW_LABEL, LV_PART_MAIN);
         placeText(qsLabels[i], 85, y + 31, 120, LV_TEXT_ALIGN_LEFT);
-        qsValues[i] = makeLabel(qsPage, font(F20), C_PRIMARY);
+        qsValues[i] = makeLabel(qsPage, font(F20));
+        lv_obj_set_style_text_color(qsValues[i], b.hero, LV_PART_MAIN);
         placeText(qsValues[i], 275, y + 31, 110, LV_TEXT_ALIGN_RIGHT);
     }
-    lv_obj_clear_flag(qsRows[2], LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_USER_1); // follows profile and scale; display only
-
-    qsFlush = makePill(qsPage, 77, 263, 97, 45, 22, C_SURFACE);
-    lv_obj_set_user_data(qsFlush, reinterpret_cast<void *>(A_QS_FLUSH));
-    lv_obj_t *flushLabel = makeLabel(qsFlush, font(F20), C_LIVE);
+    lv_obj_t *flush = makePill(qsPage, 77, 263, 97, 45, 22);
+    lv_obj_set_user_data(flush, reinterpret_cast<void *>(A_QS_FLUSH));
+    lv_obj_t *flushLabel = makeLabel(flush, font(F20));
     lv_label_set_text(flushLabel, "Flush");
     lv_obj_center(flushLabel);
-    qsTare = makePill(qsPage, 185, 263, 97, 45, 22, C_SURFACE);
+    qsTare = makePill(qsPage, 185, 263, 97, 45, 22);
     lv_obj_set_user_data(qsTare, reinterpret_cast<void *>(A_QS_TARE));
-    qsTareLabel = makeLabel(qsTare, font(F20), C_PRIMARY);
+    qsTareLabel = makeLabel(qsTare, font(F20));
+    lv_obj_set_style_text_color(qsTareLabel, b.hero, LV_PART_MAIN);
     lv_label_set_text(qsTareLabel, "Tare");
     lv_obj_center(qsTareLabel);
-    makeHomeIndicator(qsPage);
+    makeHome(qsPage, nullptr);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// View selection
+// View selection and transitions
 // ═════════════════════════════════════════════════════════════════════════════
 
 PureAdaptiveUI::View PureAdaptiveUI::computeView() {
@@ -873,9 +1002,9 @@ PureAdaptiveUI::View PureAdaptiveUI::computeView() {
 
     const int mode = controller->getMode();
     if (mode != lastMode) {
+        const bool dualBoiler = controller->getSystemInfo().capabilities.dualBoiler;
         if (mode == MODE_STANDBY)
             dismissShotSummary();
-        const bool dualBoiler = controller->getSystemInfo().capabilities.dualBoiler;
         if (mode == MODE_STEAM)
             page = Page::Steam;
         else if (mode == MODE_WATER)
@@ -883,8 +1012,6 @@ PureAdaptiveUI::View PureAdaptiveUI::computeView() {
         else if (mode == MODE_BREW &&
                  ((lastMode == MODE_STANDBY) || (!dualBoiler && (page == Page::Steam || page == Page::Water))))
             page = Page::Brew;
-        if (lastMode == MODE_STANDBY && mode != MODE_STANDBY)
-            chartVisible = false;
         lastMode = mode;
     }
 
@@ -940,27 +1067,177 @@ PureAdaptiveUI::View PureAdaptiveUI::computeView() {
     }
 }
 
-void PureAdaptiveUI::showView(View next) {
-    const bool stdView = next != View::Standby && next != View::Menu && next != View::Profiles && next != View::QuickSettings;
-    setVisible(pg.root, stdView);
-    setVisible(standbyPage, next == View::Standby);
-    setVisible(menuPage, next == View::Menu);
-    setVisible(profilesPage, next == View::Profiles);
-    setVisible(qsPage, next == View::QuickSettings);
-    if (next == view)
-        return;
-    if (next != View::Shot && next != View::Complete)
-        chartVisible = false;
-    updateStandbyBrightness(next == View::Standby);
+lv_obj_t *PureAdaptiveUI::pageFor(View v) const {
+    switch (v) {
+    case View::Standby:
+        return standbyPage;
+    case View::Menu:
+        return menuPage;
+    case View::Profiles:
+        return profilesPage;
+    case View::QuickSettings:
+        return qsPage;
+    case View::Water:
+        return waterPage;
+    case View::FlushIdle:
+    case View::FlushRun:
+        return flushPage;
+    case View::None:
+        return nullptr;
+    default:
+        return pg.root;
+    }
+}
+
+static Tone toneFor(PureAdaptiveUI::View v, PureAdaptiveUI::EditTarget edit) {
+    using V = PureAdaptiveUI::View;
+    switch (v) {
+    case V::Steam:
+        return Tone::Steam;
+    case V::Water:
+        return Tone::Water;
+    case V::FlushIdle:
+    case V::FlushRun:
+        return Tone::Flush;
+    case V::Editor:
+        return edit == PureAdaptiveUI::EditTarget::WaterTemperature ? Tone::Water : Tone::Brew;
+    case V::System:
+    case V::Confirm:
+        return Tone::Critical;
+    case V::Info:
+    case V::Grind:
+    case V::Welcome:
+    case V::Menu:
+        return Tone::Neutral;
+    default:
+        return Tone::Brew;
+    }
+}
+
+void PureAdaptiveUI::animTranslateCb(void *obj, int32_t value) {
+    lv_obj_set_style_translate_y(static_cast<lv_obj_t *>(obj), static_cast<lv_coord_t>(value), LV_PART_MAIN);
+}
+
+void PureAdaptiveUI::animOpaCb(void *obj, int32_t value) {
+    lv_obj_set_style_opa(static_cast<lv_obj_t *>(obj), static_cast<lv_opa_t>(value), LV_PART_MAIN);
+}
+
+int32_t PureAdaptiveUI::easeOutPath(const lv_anim_t *a) {
+    const float t = a->time > 0 ? static_cast<float>(a->act_time) / a->time : 1.0f;
+    return a->start_value + static_cast<int32_t>(lroundf((a->end_value - a->start_value) * easeOut(t)));
+}
+
+void PureAdaptiveUI::animDoneCb(lv_anim_t *) {
+    if (instance != nullptr)
+        instance->settlePages();
+}
+
+// Hides every page but the current one and clears leftover transition styles once their animations are done.
+void PureAdaptiveUI::settlePages() {
+    lv_obj_t *active = pageFor(view);
+    lv_obj_t *pages[] = {pg.root, waterPage, flushPage, standbyPage, menuPage, profilesPage, qsPage};
+    for (lv_obj_t *p : pages) {
+        if (p == active)
+            continue;
+        if (lv_anim_get(p, animTranslateCb) != nullptr || lv_anim_get(p, animOpaCb) != nullptr)
+            continue;
+        setVisible(p, false);
+        lv_obj_set_style_translate_y(p, 0, LV_PART_MAIN);
+        lv_obj_set_style_opa(p, LV_OPA_COVER, LV_PART_MAIN);
+    }
+}
+
+void PureAdaptiveUI::slide(lv_obj_t *p, lv_coord_t from, lv_coord_t to, uint32_t ms, bool) {
+    lv_obj_set_style_translate_y(p, from, LV_PART_MAIN);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, p);
+    lv_anim_set_exec_cb(&a, animTranslateCb);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_time(&a, ms);
+    lv_anim_set_path_cb(&a, easeOutPath);
+    lv_anim_set_ready_cb(&a, animDoneCb);
+    lv_anim_start(&a);
+}
+
+void PureAdaptiveUI::fade(lv_obj_t *p, lv_opa_t from, lv_opa_t to, uint32_t ms, bool) {
+    lv_obj_set_style_opa(p, from, LV_PART_MAIN);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, p);
+    lv_anim_set_exec_cb(&a, animOpaCb);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_time(&a, ms);
+    lv_anim_set_path_cb(&a, easeOutPath);
+    lv_anim_set_ready_cb(&a, animDoneCb);
+    lv_anim_start(&a);
+}
+
+// One transition at a time: whatever is still running is finished first, then the new one starts.
+void PureAdaptiveUI::transitionTo(View next) {
+    const View previous = view;
+    const bool chosen = modeChosen;
+    modeChosen = false;
+    lv_obj_t *from = pageFor(previous);
+    lv_obj_t *to = pageFor(next);
+    lv_obj_t *pages[] = {pg.root, waterPage, flushPage, standbyPage, menuPage, profilesPage, qsPage};
+    for (lv_obj_t *p : pages) {
+        lv_anim_del(p, animTranslateCb);
+        lv_anim_del(p, animOpaCb);
+        lv_obj_set_style_translate_y(p, 0, LV_PART_MAIN);
+        lv_obj_set_style_opa(p, LV_OPA_COVER, LV_PART_MAIN);
+    }
     view = next;
+    updateStandbyBrightness(next == View::Standby);
+    setVisible(to, true);
+
+    // Faults and confirmations appear at once; reduced motion skips every page movement.
+    const bool instant = reducedMotion || previous == View::None || next == View::System || next == View::Confirm;
+    const lv_coord_t height = lv_disp_get_ver_res(nullptr);
+    if (instant) {
+        settlePages();
+        return;
+    }
+    if (to == from) {
+        // Same shared page in another mode: crossfade the content in. Same mode (e.g. Brew -> shot): no movement.
+        if (toneFor(previous, editTarget) != toneFor(next, editTarget))
+            fade(to, LV_OPA_TRANSP, LV_OPA_COVER, MS_MODE, false);
+        return;
+    }
+    if (next == View::Menu) {
+        lv_obj_move_foreground(to);
+        slide(to, height, 0, MS_MENU, false);
+    } else if (previous == View::Menu && !chosen) {
+        lv_obj_move_foreground(from); // closing reverses opening: the menu leaves downwards
+        slide(from, 0, height, MS_MENU, true);
+    } else if (next == View::QuickSettings) {
+        lv_obj_move_foreground(to);
+        slide(to, -height, 0, MS_QUICK, false);
+    } else if (previous == View::QuickSettings && next == View::Brew) {
+        lv_obj_move_foreground(from);
+        slide(from, 0, -height, MS_QUICK, true);
+    } else if (previous == View::Standby) {
+        setVisible(from, false);
+        fade(to, LV_OPA_TRANSP, LV_OPA_COVER, MS_WAKE, false);
+    } else {
+        // Mode change (also a mode chosen in the menu): the old page fades out while the new one fades in.
+        lv_obj_move_foreground(to);
+        fade(to, LV_OPA_TRANSP, LV_OPA_COVER, MS_MODE, false);
+        if (from != nullptr && from != standbyPage)
+            fade(from, LV_OPA_COVER, LV_OPA_TRANSP, MS_MODE, true);
+    }
+    lv_obj_move_background(haloObj);
 }
 
 void PureAdaptiveUI::updateStandbyBrightness(bool inStandby) {
     const ::Settings &settings = controller->getSettings();
-    if (inStandby && view != View::Standby) {
-        standbyEnterTime = ::millis();
-        standbyDimmed = false;
-    } else if (!inStandby && view == View::Standby) {
+    if (inStandby) {
+        if (standbyEnterTime == 0) {
+            standbyEnterTime = ::millis();
+            standbyDimmed = false;
+        }
+    } else if (standbyEnterTime != 0) {
+        standbyEnterTime = 0;
         standbyDimmed = false;
         setBrightness(settings.getMainBrightness());
     }
@@ -968,24 +1245,39 @@ void PureAdaptiveUI::updateStandbyBrightness(bool inStandby) {
 
 void PureAdaptiveUI::render() {
     const View next = computeView();
-    showView(next);
+    if (next != view)
+        transitionTo(next);
+    const Tone nextTone = toneFor(view, editTarget);
+    if (nextTone != tone)
+        setTone(nextTone);
+
     switch (view) {
     case View::Standby:
+        haloOff();
         renderStandby();
         return;
     case View::Menu:
-        renderMenu();
+        haloOff();
         return;
     case View::Profiles:
+        haloOff();
         renderProfiles();
         return;
     case View::QuickSettings:
+        haloOff();
         renderQuickSettings();
+        return;
+    case View::Water:
+        renderWater();
+        return;
+    case View::FlushIdle:
+    case View::FlushRun:
+        renderFlush(view == View::FlushRun);
         return;
     default:
         break;
     }
-    resetStdPage();
+    wanted = Wanted{};
     switch (view) {
     case View::System:
         renderSystem();
@@ -1002,17 +1294,8 @@ void PureAdaptiveUI::render() {
     case View::Complete:
         renderShot(true);
         break;
-    case View::FlushIdle:
-        renderFlush(false);
-        break;
-    case View::FlushRun:
-        renderFlush(true);
-        break;
     case View::Steam:
         renderSteam();
-        break;
-    case View::Water:
-        renderWater();
         break;
     case View::Grind:
         renderGrind();
@@ -1028,71 +1311,62 @@ void PureAdaptiveUI::render() {
         renderBrew();
         break;
     }
+    applyStdVisibility();
+}
+
+void PureAdaptiveUI::applyStdVisibility() {
     const Wanted &w = wanted;
     setVisible(pg.target, w.target);
     setVisible(pg.targetHit, w.targetHit);
     setVisible(pg.divider, w.divider);
-    setVisible(pg.progressTrack, w.progress);
-    setVisible(pg.context, w.context);
-    setVisible(pg.contextHit, w.contextHit);
-    setVisible(pg.detail, w.detail);
-    setVisible(pg.minus, w.adjust);
-    setVisible(pg.plus, w.adjust);
-    setVisible(pg.adjustLabel, w.adjust);
+    setVisible(pg.profile, w.profile);
+    setVisible(pg.profileHit, w.profile && view == View::Brew);
     setVisible(pg.leftValue, w.columns);
     setVisible(pg.leftLabel, w.columns);
     setVisible(pg.rightValue, w.rightColumn);
     setVisible(pg.rightLabel, w.rightColumn);
-    setVisible(pg.compactLeft, w.compact);
-    setVisible(pg.compactRight, w.compact);
-    setVisible(pg.chart, w.chart);
+    setVisible(pg.stepper, w.stepper);
+    setVisible(pg.stepperValue, w.stepper);
+    setVisible(pg.stepperCaption, w.stepper);
+    setVisible(pg.stepperMinus, w.stepperButtons);
+    setVisible(pg.stepperPlus, w.stepperButtons);
+    setVisible(pg.minus, w.adjust);
+    setVisible(pg.plus, w.adjust);
+    setVisible(pg.adjustLabel, w.adjust);
     setVisible(pg.action, w.action);
     setVisible(pg.link, w.link);
     setVisible(pg.linkHit, w.link);
-    setVisible(pg.homeHit, w.home);
+    setVisible(pg.home, w.home);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
 // Standard page rendering
 // ═════════════════════════════════════════════════════════════════════════════
 
-void PureAdaptiveUI::resetStdPage() {
-    wanted = Wanted{};
-    setTargetLarge(view == View::Shot || view == View::Complete);
-}
-
-void PureAdaptiveUI::setHero(const char *value, const char *unit) {
-    const bool changed = strcmp(lv_label_get_text(pg.hero), value) != 0 || strcmp(lv_label_get_text(pg.heroUnit), unit) != 0;
-    setVisible(pg.hero, value[0] != '\0');
-    setVisible(pg.heroUnit, unit[0] != '\0');
-    if (!changed && lv_obj_get_x(pg.hero) != 0)
-        return;
-    setText(pg.hero, value);
-    setText(pg.heroUnit, unit);
-    // Number and smaller unit share the baseline and are centred together, like the SVG tspan.
-    lv_point_t valueSize, unitSize;
-    lv_txt_get_size(&valueSize, value, font(F96), -L(4), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    lv_txt_get_size(&unitSize, unit, font(F40), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-    const lv_coord_t total = valueSize.x + (unit[0] != '\0' ? unitSize.x + L(1) : 0);
-    const lv_coord_t left = X(180) - total / 2;
-    const lv_coord_t baseline = Y(153);
-    lv_obj_set_pos(pg.hero, left, baseline - (font(F96)->line_height - font(F96)->base_line));
-    lv_obj_set_pos(pg.heroUnit, left + valueSize.x + L(1), baseline - (font(F40)->line_height - font(F40)->base_line));
-}
-
-void PureAdaptiveUI::setAction(const char *text, bool stop) {
-    wanted.action = true;
-    setText(pg.actionLabel, text);
-    setBgColor(pg.action, stop ? C_STOP : C_PRIMARY);
-    setTextColor(pg.actionLabel, stop ? lv_color_white() : C_BG);
-}
-
-void PureAdaptiveUI::setTargetLarge(bool large) {
-    const lv_font_t *f = font(large ? F26 : F20);
-    if (lv_obj_get_style_text_font(pg.target, LV_PART_MAIN) == f)
-        return;
-    lv_obj_set_style_text_font(pg.target, f, LV_PART_MAIN);
-    placeText(pg.target, 180, 177, 260, LV_TEXT_ALIGN_CENTER);
+// One muted hue per mode: labels, target, status, controls and halo; numbers lighter and less saturated.
+void PureAdaptiveUI::setTone(Tone next) {
+    tone = next;
+    const Palette &p = palette(next);
+    setTextColor(pg.heading, p.main);
+    setTextColor(pg.status, p.main);
+    setTextColor(pg.hero, p.hero);
+    setTextColor(pg.target, p.main);
+    setTextColor(pg.profile, p.main);
+    setTextColor(pg.leftValue, p.hero);
+    setTextColor(pg.rightValue, p.hero);
+    setTextColor(pg.leftLabel, p.main);
+    setTextColor(pg.rightLabel, p.main);
+    setBgColor(pg.stepper, p.surface);
+    setTextColor(pg.stepperValue, p.strong);
+    setTextColor(pg.stepperCaption, p.main);
+    setTextColor(lv_obj_get_child(pg.stepperMinus, 0), p.main);
+    setTextColor(lv_obj_get_child(pg.stepperPlus, 0), p.main);
+    setTextColor(lv_obj_get_child(pg.minus, 0), p.hero);
+    setTextColor(lv_obj_get_child(pg.plus, 0), p.hero);
+    setTextColor(pg.adjustLabel, p.main);
+    setTextColor(pg.link, p.main);
+    setBgColor(pg.homeBar, p.main);
+    applyButtonMix(pg.action, actionMix);
 }
 
 void PureAdaptiveUI::setStatus(const char *text, lv_color_t color) {
@@ -1100,14 +1374,43 @@ void PureAdaptiveUI::setStatus(const char *text, lv_color_t color) {
     setTextColor(pg.status, color);
 }
 
+// Idle target line: 14 px at baseline 177. During and after a shot: 20 px at 181. Steam: 13 px caption.
+void PureAdaptiveUI::setTargetStyle(bool large) {
+    const lv_font_t *f = font(large ? F26 : F20);
+    if (lv_obj_get_style_text_font(pg.target, LV_PART_MAIN) == f)
+        return;
+    lv_obj_set_style_text_font(pg.target, f, LV_PART_MAIN);
+    placeText(pg.target, 180, large ? 181 : 177, 270, LV_TEXT_ALIGN_CENTER);
+    lv_obj_set_y(pg.divider, Y(large ? 195 : 192));
+}
+
+void PureAdaptiveUI::setActionGeometry(float y) {
+    if (y == actionY)
+        return;
+    actionY = y;
+    lv_obj_set_y(pg.action, Y(y));
+}
+
+void PureAdaptiveUI::setAction(const char *text, bool outline) {
+    wanted.action = true;
+    setText(pg.actionLabel, text);
+    if (outline != actionOutline) {
+        actionOutline = outline;
+        animateButton(pg.action, actionMix, outline);
+    }
+}
+
 void PureAdaptiveUI::setColumns(const char *leftValue, const char *leftLabel, const char *rightValue, const char *rightLabel) {
+    static bool centered = false;
+    static bool placed = false;
     wanted.columns = true;
     wanted.rightColumn = rightValue != nullptr;
-    const bool centered = rightValue == nullptr;
-    if (centered != columnsCentered || lv_obj_get_y(pg.leftValue) == 0) {
-        columnsCentered = centered;
-        placeText(pg.leftValue, centered ? 180 : 113, 221, centered ? 200 : 120, LV_TEXT_ALIGN_CENTER);
-        placeText(pg.leftLabel, centered ? 180 : 113, 238, centered ? 200 : 120, LV_TEXT_ALIGN_CENTER);
+    const bool c = rightValue == nullptr;
+    if (!placed || c != centered) {
+        placed = true;
+        centered = c;
+        placeText(pg.leftValue, c ? 180 : 113, 222, c ? 200 : 130, LV_TEXT_ALIGN_CENTER);
+        placeText(pg.leftLabel, c ? 180 : 113, 239, c ? 200 : 130, LV_TEXT_ALIGN_CENTER);
     }
     setText(pg.leftValue, leftValue);
     setText(pg.leftLabel, leftLabel);
@@ -1117,59 +1420,66 @@ void PureAdaptiveUI::setColumns(const char *leftValue, const char *leftLabel, co
     }
 }
 
-void PureAdaptiveUI::setProgress(float fraction) {
-    wanted.progress = true;
-    const lv_coord_t width = static_cast<lv_coord_t>(lroundf(L(150) * clamp01(fraction)));
-    if (lv_obj_get_width(pg.progressFill) != width)
-        lv_obj_set_width(pg.progressFill, width);
-}
-
-// Real readiness: warnings first, then the controller's temperature-stability tracking (not a fixed threshold).
+// Real readiness: warnings first, then the controller's temperature-stability tracking (never a fixed threshold).
 void PureAdaptiveUI::setBrewStatus() {
     const WarningManager &warnings = controller->getWarnings();
     const String labels = firstLine(warnings.getLabels());
-    if (warnings.hasError() && labels.length() > 0) {
-        setStatus(labels.c_str(), C_STOP);
-    } else if (labels.length() > 0) {
-        setStatus(labels.c_str(), C_HEATING);
-    } else if (!warnings.isTemperatureStable()) {
-        setStatus("Heating", C_HEATING);
-    } else {
-        setStatus(DOT " Ready", C_READY);
+    const Palette &p = palette(Tone::Brew);
+    if (warnings.hasError() && labels.length() > 0)
+        setStatus(labels.c_str(), palette(Tone::Critical).main);
+    else if (labels.length() > 0)
+        setStatus(labels.c_str(), C_WARNING);
+    else if (!warnings.isTemperatureStable())
+        setStatus("Heating", p.main);
+    else
+        setStatus(DOT " Ready", p.main);
+}
+
+// Visual heating progress from the temperature when heating started to the target. Readiness itself comes from the
+// controller, so the ring never closes before it says ready.
+float PureAdaptiveUI::heatProgress(float current, float target, bool ready, float &baseline, float &baselineTarget) {
+    if (ready) {
+        baseline = -1.0f;
+        return 1.0f;
     }
+    if (baseline < 0.0f || fabsf(target - baselineTarget) >= 0.5f || current < baseline - 0.5f) {
+        baseline = current;
+        baselineTarget = target;
+    }
+    const float span = target - baseline;
+    if (span < 0.5f)
+        return 0.97f;
+    return LV_MIN(clamp01((current - baseline) / span), 0.97f);
 }
 
 void PureAdaptiveUI::renderBrew() {
+    setTargetStyle(false);
+    setActionGeometry(250);
     setText(pg.heading, "BREW");
     setBrewStatus();
     char value[16], line[64];
-    snprintf(value, sizeof(value), "%.1f", controller->getCurrentTemp());
-    setHero(value, DEG);
+    snprintf(value, sizeof(value), "%.1f" DEG, controller->getCurrentTemp());
+    setText(pg.hero, value);
     snprintf(line, sizeof(line), "Target %.1f" DEG "C", controller->getTargetTemp());
     setText(pg.target, line);
-    setTextColor(pg.target, C_SECONDARY);
-    wanted.target = wanted.targetHit = wanted.divider = true;
-
+    setTextColor(pg.target, palette(Tone::Brew).main);
+    wanted.target = wanted.targetHit = wanted.divider = wanted.profile = wanted.home = true;
     const Profile &profile = profileManager->getSelectedProfile();
-    snprintf(line, sizeof(line), "%s " CHEVRON_R, profile.label.c_str());
-    setText(pg.context, line);
-    const bool byWeight = profile.isVolumetric() && controller->isVolumetricAvailable();
-    if (byWeight)
-        snprintf(line, sizeof(line), "%.0f g " MIDDOT " By weight%s", profile.getTotalVolume(),
-                 profileDirty ? " " MIDDOT " Edited" : "");
-    else
-        snprintf(line, sizeof(line), "%.0f s " MIDDOT " By time%s", profile.getTotalDuration(),
-                 profileDirty ? " " MIDDOT " Edited" : "");
-    setText(pg.detail, line);
-    wanted.context = wanted.contextHit = wanted.detail = true;
+    snprintf(line, sizeof(line), "%s  " CHEVRON_R, profile.label.c_str());
+    setText(pg.profile, line);
     setAction(SYM_PLAY "  Brew", false);
-    wanted.home = true;
+
+    const bool ready = controller->getWarnings().isTemperatureStable();
+    const float progress =
+        heatProgress(controller->getCurrentTemp(), controller->getTargetTemp(), ready, brewHeatBase, brewHeatTarget);
+    setHalo(controller->getWarnings().hasError() ? Tone::Critical : Tone::Brew, progress, false);
 }
 
 void PureAdaptiveUI::renderShot(bool complete) {
     char value[24], line[64], left[24], right[24];
-    char timeTarget[24] = "";
-    float elapsed = 0.0f, weight = -1.0f, weightTarget = 0.0f, fraction = 0.0f, brewTemperature = 0.0f;
+    const float elapsed = shotElapsed;
+    const float weight = shotWeighed ? shotWeight : -1.0f;
+    float weightTarget = 0.0f, timeTarget = 0.0f, brewTemperature = 0.0f;
     bool volumetric = false, calibrating = false;
     String phaseName;
     {
@@ -1180,132 +1490,82 @@ void PureAdaptiveUI::renderShot(bool complete) {
         if (process == nullptr || process->getType() != MODE_BREW)
             return;
         auto *bp = static_cast<BrewProcess *>(process);
-        const bool active = process->isActive();
-        const unsigned long end = !active && bp->finished > 0 ? bp->finished : ::millis();
-        elapsed = bp->processStarted > 0 && end >= bp->processStarted ? (end - bp->processStarted) / 1000.0f : 0.0f;
         volumetric = bp->target == ProcessTarget::VOLUMETRIC;
-        if (volumetric || weightSampled)
-            weight = static_cast<float>(bp->currentVolume);
         weightTarget = static_cast<float>(bp->getBrewVolume());
-        const float total = bp->getTotalDuration() / 1000.0f;
-        fraction = volumetric && weightTarget > 0.0f ? weight / weightTarget : (total > 0.0f ? elapsed / total : 0.0f);
+        timeTarget = bp->getTotalDuration() / 1000.0f;
         brewTemperature = bp->getTemperature();
-        if (active && bp->phaseIndex < bp->profile.phases.size())
+        if (!complete && bp->phaseIndex < bp->profile.phases.size())
             phaseName = bp->currentPhase.name.length() > 0                     ? bp->currentPhase.name
                         : bp->currentPhase.phase == PhaseType::PHASE_TYPE_BREW ? String("Extraction")
                                                                                : String("Preinfusion");
-        calibrating = !active && controller->getSettings().isDelayAdjust() && !process->isComplete();
-        snprintf(timeTarget, sizeof(timeTarget), "Target %.0f s", total);
+        calibrating = complete && !shotAborted && controller->getSettings().isDelayAdjust() && !process->isComplete();
     }
     const bool pressure = controller->getSystemInfo().capabilities.pressure;
+    const Palette &p = palette(Tone::Brew);
+    setTargetStyle(true);
+    setActionGeometry(263);
+    setText(pg.heading, "BREW");
 
-    setText(pg.heading, complete ? "SHOT COMPLETE" : "BREW");
-    if (complete)
-        setStatus(calibrating ? "Calibrating" ELLIPSIS : SYM_CHECK " Complete", calibrating ? C_SECONDARY : C_READY);
-    else
-        setStatus(phaseName.c_str(), C_LIVE);
-
-    if (chartVisible) {
-        setVisible(pg.hero, false);
-        setVisible(pg.heroUnit, false);
-        snprintf(left, sizeof(left), "%.1fs", elapsed);
-        setText(pg.compactLeft, left);
+    if (complete) {
+        // A shot stopped by hand or by a fault must not look like a successful one.
+        if (shotAborted)
+            setStatus("Stopped", p.muted);
+        else
+            setStatus(calibrating ? "Calibrating" ELLIPSIS : SYM_CHECK " Shot complete", p.main);
         if (weight >= 0.0f) {
-            snprintf(right, sizeof(right), "%.1fg", weight);
-            setText(pg.compactRight, right);
-            placeText(pg.compactLeft, 119, 111, 120, LV_TEXT_ALIGN_CENTER);
-        } else {
-            setText(pg.compactRight, "");
-            placeText(pg.compactLeft, 180, 111, 140, LV_TEXT_ALIGN_CENTER);
-        }
-        wanted.compact = wanted.chart = true;
-    } else if (complete) {
-        if (weight >= 0.0f) {
-            snprintf(value, sizeof(value), "%.1f", weight);
-            setHero(value, "g");
+            snprintf(value, sizeof(value), "%.1fg", weight);
             snprintf(line, sizeof(line), "%.1f s total", elapsed);
         } else {
-            snprintf(value, sizeof(value), "%.1f", elapsed);
-            setHero(value, "s");
+            snprintf(value, sizeof(value), "%.1fs", elapsed);
             snprintf(line, sizeof(line), "%s", profileManager->getSelectedProfile().label.c_str());
         }
-        setText(pg.target, line);
-        setTextColor(pg.target, C_PRIMARY);
-        wanted.target = true;
     } else {
-        snprintf(value, sizeof(value), "%.1f", elapsed);
-        setHero(value, "s");
-        if (volumetric)
+        setStatus(phaseName.c_str(), p.main);
+        snprintf(value, sizeof(value), "%.1fs", elapsed);
+        if (volumetric && weight >= 0.0f)
             snprintf(line, sizeof(line), "%.1f / %.0f g", weight, weightTarget);
         else if (weight >= 0.0f)
-            snprintf(line, sizeof(line), "%.1f g " MIDDOT " %s", weight, timeTarget);
+            snprintf(line, sizeof(line), "%.1f g " MIDDOT " Target %.0f s", weight, timeTarget);
         else
-            snprintf(line, sizeof(line), "%s", timeTarget);
-        setText(pg.target, line);
-        setTextColor(pg.target, C_PRIMARY);
-        wanted.target = true;
-        setProgress(fraction);
+            snprintf(line, sizeof(line), "Target %.0f s", timeTarget);
     }
+    setText(pg.hero, value);
+    setText(pg.target, line);
+    setTextColor(pg.target, p.hero);
+    wanted.target = wanted.divider = true;
 
     snprintf(left, sizeof(left), "%.1f" DEG, controller->getCurrentTemp());
     snprintf(line, sizeof(line), "Target %.1f" DEG, brewTemperature);
-    if (complete && pressure && peakPressure > 0.0f) {
+    if (pressure && complete && peakPressure > 0.0f) {
         snprintf(right, sizeof(right), "%.1f bar", peakPressure);
         setColumns(left, line, right, "Peak pressure");
-    } else if (!complete && pressure) {
+    } else if (pressure && !complete) {
         snprintf(right, sizeof(right), "%.1f bar", controller->getCurrentPressure());
         setColumns(left, line, right, "Pressure");
     } else {
         setColumns(left, line, nullptr, nullptr);
     }
-    setTextColor(pg.rightValue, chartVisible ? C_LIVE : C_PRIMARY);
 
-    if (complete)
+    if (complete) {
         setAction("Done", false);
-    else
-        setAction(SYM_STOP "  Stop", true);
-    const bool chartAvailable = pressure || weight >= 0.0f;
-    if (chartAvailable) {
-        setText(pg.link, chartVisible ? CHEVRON_L " Metrics" : (complete ? "Shot chart " CHEVRON_R : "Live chart " CHEVRON_R));
-        wanted.link = true;
-    }
-    wanted.home = complete;
-}
-
-void PureAdaptiveUI::renderFlush(bool running) {
-    char value[16], line[48];
-    float elapsed = 0.0f;
-    if (running) {
-        std::lock_guard<std::recursive_mutex> guard(controller->getProcessLock());
-        Process *process = controller->getProcess();
-        if (process != nullptr && process->getType() == MODE_BREW) {
-            auto *bp = static_cast<BrewProcess *>(process);
-            const unsigned long now = ::millis();
-            elapsed = bp->processStarted > 0 && now >= bp->processStarted ? (now - bp->processStarted) / 1000.0f : 0.0f;
+        wanted.home = true;
+        // Completed: closed ring (the success pulse started when the shot ended). Stopped: calm, dimmer, no pulse.
+        setHalo(Tone::Brew, shotAborted ? haloGoal : 1.0f, false);
+        if (shotAborted && haloLevelGoal > 0.45f) {
+            haloLevelFrom = haloLevelShown;
+            haloLevelGoal = 0.45f;
+            haloFadeStart = ::millis();
         }
-    }
-    const int timed = controller->getSettings().getFlushDuration();
-    setText(pg.heading, "FLUSH");
-    if (running)
-        setStatus("Flushing group head", C_LIVE);
-    else
-        setBrewStatus();
-    snprintf(value, sizeof(value), "%.1f", elapsed);
-    setHero(value, "s");
-    if (timed > 0)
-        snprintf(line, sizeof(line), "Flush duration " MIDDOT " %d s", timed);
-    else
-        snprintf(line, sizeof(line), "Flush duration");
-    setText(pg.target, line);
-    setTextColor(pg.target, C_SECONDARY);
-    wanted.target = wanted.divider = true;
-    snprintf(value, sizeof(value), "%.1f" DEG "C", controller->getCurrentTemp());
-    setColumns(value, "Boiler temperature", nullptr, nullptr);
-    if (running)
+    } else {
         setAction(SYM_STOP "  Stop", true);
-    else
-        setAction(timed > 0 ? SYM_PLAY "  Start flush" : "Hold to flush", false);
-    wanted.home = !running;
+        // Fill by the real stop criterion; without one, a quiet indeterminate breath instead of invented progress.
+        if (volumetric && weightTarget > 0.0f && weight >= 0.0f)
+            setHalo(Tone::Brew, clamp01(weight / weightTarget), false);
+        else if (!volumetric && timeTarget > 0.0f)
+            setHalo(Tone::Brew, clamp01(elapsed / timeTarget), false);
+        else
+            setHalo(Tone::Brew, 1.0f, true);
+    }
 }
 
 void PureAdaptiveUI::renderSteam() {
@@ -1318,28 +1578,46 @@ void PureAdaptiveUI::renderSteam() {
     }
     const float current = dualBoiler ? controller->getCurrentSteamTemp() : controller->getCurrentTemp();
     const float target = dualBoiler ? controller->getTargetSteamTemp() : controller->getTargetTemp();
-    char value[16], line[32];
+    const bool heaterOff = dualBoiler && !controller->isSteamHeaterActive();
+    const bool ready = !heaterOff && current + 5.0f > target; // the controller's own steam-ready criterion
+    const Palette &p = palette(Tone::Steam);
+    char value[16], line[16];
+    setTargetStyle(false);
+    setActionGeometry(250);
     setText(pg.heading, "STEAM");
     if (running)
-        setStatus("Steam assist", C_LIVE);
-    else if (dualBoiler && !controller->isSteamHeaterActive())
-        setStatus("Heater off", C_SECONDARY);
-    else if (current + 5.0f > target) // the controller's own steam-ready criterion
-        setStatus(DOT " Ready", C_READY);
+        setStatus("Steam assist active", p.main);
+    else if (heaterOff)
+        setStatus("Heater off", p.muted);
+    else if (ready)
+        setStatus("Ready to steam", p.main);
     else
-        setStatus("Heating", C_HEATING);
-    snprintf(value, sizeof(value), "%.1f", current);
-    setHero(value, DEG);
-    snprintf(line, sizeof(line), "Target %.0f" DEG "C", target);
-    setText(pg.target, line);
-    setTextColor(pg.target, C_SECONDARY);
-    wanted.target = wanted.divider = wanted.adjust = true;
-    setText(pg.adjustLabel, "Adjust");
+        setStatus("Heating", p.main);
+    snprintf(value, sizeof(value), "%.1f" DEG, current);
+    setText(pg.hero, value);
+    setText(pg.target, "Boiler temperature");
+    setTextColor(pg.target, p.main);
+    wanted.target = wanted.stepper = true;
+    wanted.stepperButtons = !running; // no target changes while steam assist runs
+    snprintf(line, sizeof(line), "%.0f" DEG "C", target);
+    setText(pg.stepperValue, line);
+    setText(pg.stepperCaption, "Target");
+    wanted.home = !running;
+
+    // Steam assist starts by itself once steam is ready (single boiler); the button only stops it or restarts it.
     if (running)
         setAction(SYM_STOP "  Stop", true);
     else if (dualBoiler)
         setAction(controller->isSteamHeaterActive() ? "Heater off" : "Heater on", false);
-    wanted.home = !running;
+    else if (ready)
+        setAction("Steam assist", false);
+
+    if (heaterOff)
+        setHalo(Tone::Steam, 0.0f, false);
+    else if (running)
+        setHalo(Tone::Steam, 1.0f, true);
+    else
+        setHalo(Tone::Steam, heatProgress(current, target, ready, steamHeatBase, steamHeatTarget), false);
 }
 
 void PureAdaptiveUI::renderWater() {
@@ -1348,67 +1626,128 @@ void PureAdaptiveUI::renderWater() {
     {
         std::lock_guard<std::recursive_mutex> guard(controller->getProcessLock());
         Process *process = controller->getProcess();
-        running = running || (process != nullptr && process->isActive() && process->getType() == MODE_WATER);
+        if (process != nullptr && process->isActive() && process->getType() == MODE_WATER)
+            running = true;
     }
-    char value[16], line[32];
-    setText(pg.heading, "HOT WATER");
+    static unsigned long runningSince = 0;
+    if (running && runningSince == 0)
+        runningSince = ::millis();
+    if (!running)
+        runningSince = 0;
+    const float elapsed = running ? (::millis() - runningSince) / 1000.0f : 0.0f;
+    if (running != waterRunning) {
+        waterRunning = running;
+        lv_obj_invalidate(waterDrop);
+    }
+    char value[16], line[48];
+    if (running) {
+        snprintf(value, sizeof(value), "%.1fs", elapsed);
+        snprintf(line, sizeof(line), "Water running " MIDDOT " %.1f" DEG "C", controller->getCurrentTemp());
+    } else {
+        snprintf(value, sizeof(value), "%.1f" DEG "C", controller->getCurrentTemp());
+        // The target is editable where the controller supports it (single boiler, like the Stock water screen).
+        if (dualBoiler)
+            snprintf(line, sizeof(line), "Target %.0f" DEG "C", controller->getTargetTemp());
+        else
+            snprintf(line, sizeof(line), "Target %.0f" DEG "C " CHEVRON_R, controller->getTargetTemp());
+    }
+    setText(waterHero, value);
+    setText(waterSub, line);
+    setVisible(waterSubHit, !running && !dualBoiler);
+    setVisible(waterHome, !running);
+    setText(waterActionLabel, running ? SYM_STOP "  Stop" : "Start water");
+    if (running != waterOutline) {
+        waterOutline = running;
+        animateButton(waterAction, waterMix, running);
+    }
+    static float base = -1.0f, baseTarget = 0.0f;
+    const bool ready = controller->getWarnings().isTemperatureStable();
     if (running)
-        setStatus("Dispensing", C_LIVE);
-    else if (controller->getWarnings().isTemperatureStable())
-        setStatus(DOT " Ready", C_READY);
+        setHalo(Tone::Water, 1.0f, true);
     else
-        setStatus("Heating", C_HEATING);
-    snprintf(value, sizeof(value), "%.1f", controller->getCurrentTemp());
-    setHero(value, DEG);
-    snprintf(line, sizeof(line), "Target %.0f" DEG "C", controller->getTargetTemp());
-    setText(pg.target, line);
-    setTextColor(pg.target, C_SECONDARY);
-    wanted.target = wanted.divider = true;
-    // Dual boiler: the Stock water screen's +/- adjust the steam boiler, so they are left out here.
-    if (!dualBoiler) {
-        wanted.adjust = true;
-        setText(pg.adjustLabel, "Adjust");
+        setHalo(Tone::Water, heatProgress(controller->getCurrentTemp(), controller->getTargetTemp(), ready, base, baseTarget),
+                false);
+}
+
+void PureAdaptiveUI::renderFlush(bool running) {
+    char value[16];
+    const unsigned long now = ::millis();
+    const bool complete = !running && flushCompleteUntil != 0 && now < flushCompleteUntil;
+    if (!complete)
+        flushCompleteUntil = 0;
+    const int timed = running ? flushDuration : controller->getSettings().getFlushDuration();
+    if (running) {
+        snprintf(value, sizeof(value), "%.1fs", flushElapsed);
+        setText(flushHero, value);
+        setText(flushSub, "Flushing group head");
+        setText(flushCaption, "Stop");
+    } else if (complete) {
+        setText(flushHero, "Complete");
+        setText(flushSub, "Group head rinsed");
+        setText(flushCaption, timed > 0 ? "Start flush" : "Hold to flush");
+    } else {
+        setText(flushHero, "Purge");
+        setText(flushSub, "Group head rinse");
+        setText(flushCaption, timed > 0 ? "Start flush" : "Hold to flush");
     }
-    setAction(running ? SYM_STOP "  Stop" : SYM_PLAY "  Start water", running);
-    wanted.home = !running;
+    setVisible(flushHome, !running);
+    if (running != flushRunning) {
+        flushRunning = running;
+        lv_obj_invalidate(flushSpray);
+    }
+    if (running != flushOutline) {
+        flushOutline = running;
+        animateButton(flushButton, flushMix, running);
+    }
+    // Progress only from the controller's own timed duration; a hold flush breathes.
+    if (running && timed > 0)
+        setHalo(Tone::Flush, clamp01(flushElapsed / timed), false);
+    else if (running)
+        setHalo(Tone::Flush, 1.0f, true);
+    else
+        setHalo(Tone::Flush, 1.0f, false);
 }
 
 void PureAdaptiveUI::renderGrind() {
+    setTargetStyle(false);
+    setActionGeometry(250);
     setText(pg.heading, "GRIND");
-    setStatus("Grinding", C_LIVE);
-    setHero("", "");
+    setStatus("Grinding", palette(Tone::Neutral).main);
+    setText(pg.hero, "");
     setAction(SYM_STOP "  Stop", true);
+    setHalo(Tone::Neutral, 1.0f, true);
 }
 
 void PureAdaptiveUI::renderEditor() {
-    char value[16], line[32];
-    setStatus("Adjust target", C_SECONDARY);
-    if (editTarget == EditTarget::Temperature) {
-        setText(pg.heading, "TEMPERATURE");
-        snprintf(value, sizeof(value), "%.1f", controller->getTargetTemp());
-        setHero(value, DEG);
+    char value[16];
+    setTargetStyle(false);
+    setActionGeometry(250);
+    setStatus("Adjust target", palette(tone).main);
+    if (editTarget == EditTarget::Temperature || editTarget == EditTarget::WaterTemperature) {
+        setText(pg.heading, editTarget == EditTarget::Temperature ? "TEMPERATURE" : "WATER TEMPERATURE");
+        snprintf(value, sizeof(value), "%.1f" DEG, controller->getTargetTemp());
+        setText(pg.hero, value);
         setText(pg.adjustLabel, "1" DEG "C");
     } else {
         const Profile &profile = profileManager->getSelectedProfile();
         if (profile.isVolumetric() && controller->isVolumetricAvailable()) {
             setText(pg.heading, "TARGET YIELD");
-            snprintf(value, sizeof(value), "%.0f", profile.getTotalVolume());
-            setHero(value, "g");
+            snprintf(value, sizeof(value), "%.0fg", profile.getTotalVolume());
             setText(pg.adjustLabel, "1 g");
         } else {
             setText(pg.heading, "TARGET TIME");
-            snprintf(value, sizeof(value), "%.0f", profile.getTotalDuration());
-            setHero(value, "s");
+            snprintf(value, sizeof(value), "%.0fs", profile.getTotalDuration());
             setText(pg.adjustLabel, "1 s");
         }
+        setText(pg.hero, value);
     }
-    wanted.adjust = true;
+    wanted.adjust = wanted.home = true;
     setAction("Done", false);
-    if (profileDirty) {
-        snprintf(line, sizeof(line), "Save to profile " CHEVRON_R);
-        setText(pg.link, line);
+    if (profileDirty && editTarget != EditTarget::WaterTemperature) {
+        setText(pg.link, "Save to profile " CHEVRON_R);
         wanted.link = true;
     }
+    haloOff();
 }
 
 void PureAdaptiveUI::renderSystem() {
@@ -1416,7 +1755,9 @@ void PureAdaptiveUI::renderSystem() {
     const String message = otaActive ? String("Updating firmware") : controller->getSystemStateMessage();
     const char *heading = "GAGGIMATE";
     const char *hero = "--";
-    lv_color_t color = C_SECONDARY;
+    const Palette &crit = palette(Tone::Critical);
+    const Palette &neutral = palette(Tone::Neutral);
+    bool critical = false;
     char percent[8];
     switch (state) {
     case SYSTEM_UPDATING:
@@ -1432,83 +1773,100 @@ void PureAdaptiveUI::renderSystem() {
     case SYSTEM_PROTOCOL_MISMATCH:
         heading = "UPDATE REQUIRED";
         hero = "!";
-        color = C_STOP;
+        critical = true;
         break;
     case SYSTEM_ERROR:
         heading = "ERROR";
         hero = "!";
-        color = C_STOP;
+        critical = true;
         break;
     case SYSTEM_WAITING_CONTROLLER:
         heading = "WARNING";
         hero = "!";
-        color = C_STOP;
+        critical = true;
         break;
     default:
         break;
     }
+    const Palette &p = critical ? crit : neutral;
+    setTargetStyle(false);
     setText(pg.heading, heading);
-    setStatus(message.c_str(), color);
-    setHero(hero, "");
+    setTextColor(pg.heading, p.main);
+    setTextColor(pg.hero, p.hero);
+    setStatus(message.c_str(), p.main);
+    setText(pg.hero, hero);
     if (state == SYSTEM_WAITING_CONTROLLER) {
         setText(pg.target, "Machine unavailable");
-        setTextColor(pg.target, C_SECONDARY);
+        setTextColor(pg.target, crit.main);
         wanted.target = true;
     } else if (state == SYSTEM_PROTOCOL_MISMATCH || state == SYSTEM_UPDATING) {
         const String ip = apActive ? String("4.4.4.1") : WiFi.localIP().toString();
         setText(pg.target, ("http://" + ip).c_str());
-        setTextColor(pg.target, C_SECONDARY);
+        setTextColor(pg.target, neutral.main);
         wanted.target = true;
     }
+    if (critical)
+        setHalo(Tone::Critical, 1.0f, false);
+    else
+        setHalo(Tone::Neutral, 1.0f, true);
 }
 
 void PureAdaptiveUI::renderWelcome() {
+    const Palette &n = palette(Tone::Neutral);
+    setTargetStyle(false);
+    setActionGeometry(250);
     setText(pg.heading, "WELCOME");
-    setStatus("Finish setup in the web app", C_SECONDARY);
-    setHero("", "");
+    setStatus("Finish setup in the web app", n.main);
+    setText(pg.hero, "");
     const String ip = apActive ? String("4.4.4.1") : WiFi.localIP().toString();
     setText(pg.target, ("http://" + ip).c_str());
-    setTextColor(pg.target, C_PRIMARY);
+    setTextColor(pg.target, n.hero);
     wanted.target = wanted.divider = true;
     if (apActive) {
-        setText(pg.context, "Wi-Fi " MIDDOT " GaggiMate");
-        setText(pg.detail, "Join this network to start");
-        wanted.context = wanted.detail = true;
+        setText(pg.profile, "Wi-Fi " MIDDOT " GaggiMate");
+        wanted.profile = true;
     }
     setAction("Continue", false);
+    haloOff();
 }
 
 void PureAdaptiveUI::renderConfirm() {
+    const Palette &crit = palette(Tone::Critical);
+    setTargetStyle(false);
+    setActionGeometry(250);
     setText(pg.heading, "WARNING");
-    setStatus("Check before brewing", C_STOP);
-    setHero("!", "");
+    setStatus("Check before brewing", crit.main);
+    setText(pg.hero, "!");
     String labels = controller->getWarnings().getLabels();
     labels.replace("\n", " " MIDDOT " ");
     setText(pg.target, labels.c_str());
-    setTextColor(pg.target, C_SECONDARY);
+    setTextColor(pg.target, crit.main);
     wanted.target = true;
     setAction("Brew anyway", false);
     setText(pg.link, CHEVRON_L " Back");
     wanted.link = true;
+    setHalo(Tone::Critical, 1.0f, false);
 }
 
 void PureAdaptiveUI::renderInfo() {
-    setText(pg.heading, "INFO");
+    const Palette &n = palette(Tone::Neutral);
+    setTargetStyle(false);
+    setActionGeometry(250);
+    setText(pg.heading, "INFORMATION");
     const bool wifi = !apActive && WiFi.status() == WL_CONNECTED;
-    String status = apActive ? String("Access point " MIDDOT " GaggiMate")
-                    : wifi   ? "Wi-Fi " MIDDOT " " + controller->getSettings().getWifiSsid()
-                             : String("Wi-Fi disconnected");
-    setStatus(status.c_str(), wifi || apActive ? C_READY : C_SECONDARY);
-    setHero("", "");
+    const String status = apActive ? String("Access point " MIDDOT " GaggiMate")
+                          : wifi   ? "Wi-Fi " MIDDOT " " + controller->getSettings().getWifiSsid()
+                                   : String("Wi-Fi disconnected");
+    setStatus(status.c_str(), n.main);
+    setText(pg.hero, "");
     const String ip = apActive ? String("4.4.4.1") : WiFi.localIP().toString();
     setText(pg.target, ("http://" + ip).c_str());
-    setTextColor(pg.target, C_PRIMARY);
-    wanted.target = wanted.divider = true;
-    setText(pg.context, ("Display " + String(BUILD_GIT_VERSION)).c_str());
-    setText(pg.detail, ("Controller " + controller->getSystemInfo().version).c_str());
-    wanted.context = wanted.detail = true;
+    setTextColor(pg.target, n.hero);
+    wanted.target = wanted.divider = wanted.profile = wanted.home = true;
+    setText(pg.profile,
+            ("Display " + String(BUILD_GIT_VERSION) + " " MIDDOT " Controller " + controller->getSystemInfo().version).c_str());
     setAction("Done", false);
-    wanted.home = true;
+    haloOff();
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1535,17 +1893,18 @@ void PureAdaptiveUI::renderStandby() {
     }
     setText(standbyClock, clock);
     setText(standbyDate, date);
+    // The existing brightness policy decides when the panel dims; the clock follows with its dim tones.
     if (!standbyDimmed && standbyEnterTime > 0 && ::millis() - standbyEnterTime >= settings.getStandbyBrightnessTimeout()) {
         standbyDimmed = true;
         setBrightness(settings.getStandbyBrightness());
     }
-    setTextColor(standbyClock, standbyDimmed ? C_SECONDARY : C_STANDBY_CLOCK);
+    setTextColor(standbyClock, standbyDimmed ? C_CLOCK_DIM : C_CLOCK);
+    setTextColor(standbyDate, standbyDimmed ? C_DATE_DIM : C_DATE);
 }
-
-void PureAdaptiveUI::renderMenu() {}
 
 void PureAdaptiveUI::renderProfiles() {
     std::lock_guard<std::mutex> guard(profilesMutex);
+    const Palette &b = palette(Tone::Brew);
     const int count = static_cast<int>(profiles.size());
     if (count == 0) {
         setText(profileTag, "");
@@ -1557,20 +1916,20 @@ void PureAdaptiveUI::renderProfiles() {
     browseIndex = LV_CLAMP(0, browseIndex, count - 1);
     if (browseIndex == renderedBrowseIndex && profilesGeneration == renderedProfilesGeneration)
         return;
+    const bool moved = renderedBrowseIndex >= 0 && browseIndex != renderedBrowseIndex;
     renderedBrowseIndex = browseIndex;
     renderedProfilesGeneration = profilesGeneration;
 
     const ProfileCard &card = profiles[browseIndex];
     const bool active = card.id == controller->getSettings().getSelectedProfile();
     setText(profileTag, active ? DOT " ACTIVE PROFILE" : "BREW PROFILE");
-    setTextColor(profileTag, active ? C_READY : C_SECONDARY);
+    setTextColor(profileTag, active ? b.main : b.muted);
     setText(profileName, card.label.c_str());
-    // A one-line name sits on the first baseline, two lines use both (143 and 163 in the reference).
+    // A one-line name sits between the two-line baselines (143 and 163 in the reference).
     lv_point_t size;
     lv_txt_get_size(&size, card.label.c_str(), font(F26), 0, 0, L(172), LV_TEXT_FLAG_NONE);
     const bool twoLines = size.y > font(F26)->line_height;
     lv_obj_set_y(profileName, Y(twoLines ? 143 : 153) - (font(F26)->line_height - font(F26)->base_line));
-
     char meta[64];
     if (card.volumetric)
         snprintf(meta, sizeof(meta), "%.0f" DEG "C " MIDDOT " %.0f g " MIDDOT " %.0f s", card.temperature, card.volume,
@@ -1578,17 +1937,12 @@ void PureAdaptiveUI::renderProfiles() {
     else
         snprintf(meta, sizeof(meta), "%.0f" DEG "C " MIDDOT " %.0f s", card.temperature, card.duration);
     setText(profileMeta, meta);
-
-    curvePoints.clear();
-    for (const auto &point : card.curve)
-        curvePoints.push_back({L(point.x), L(point.y)});
-    lv_line_set_points(profileCurve, curvePoints.data(), static_cast<uint16_t>(curvePoints.size()));
-    setVisible(profileCurve, curvePoints.size() > 1);
+    setTextColor(profileMeta, b.main);
 
     String dots;
     if (count <= 7) {
         for (int i = 0; i < count; i++)
-            dots += i == browseIndex ? "#F5F5F7 " DOT "#" : "#414145 " DOT "#";
+            dots += i == browseIndex ? "#EEE8E4 " DOT "#" : "#404040 " DOT "#";
     } else {
         dots = String(browseIndex + 1) + " / " + String(count);
     }
@@ -1597,8 +1951,36 @@ void PureAdaptiveUI::renderProfiles() {
     setVisible(profileSideRight, browseIndex + 1 < count);
     setVisible(profilePrev, browseIndex > 0);
     setVisible(profileNext, browseIndex + 1 < count);
+    setTextColor(lv_obj_get_child(profilePrev, 0), b.main);
+    setTextColor(lv_obj_get_child(profileNext, 0), b.main);
     setVisible(profileSelect, true);
     setText(profileSelectLabel, active ? SYM_CHECK " Selected" : "Select");
+
+    // Carousel: the card's content arrives from the side it was swiped towards (240 ms).
+    if (moved && !reducedMotion) {
+        lv_anim_del(profileCard, nullptr);
+        const lv_coord_t offset = L(40) * (browseDirection >= 0 ? 1 : -1);
+        lv_obj_set_style_translate_x(profileCard, offset, LV_PART_MAIN);
+        lv_obj_set_style_opa(profileCard, LV_OPA_TRANSP, LV_PART_MAIN);
+        lv_anim_t a;
+        lv_anim_init(&a);
+        lv_anim_set_var(&a, profileCard);
+        lv_anim_set_exec_cb(&a, [](void *obj, int32_t v) {
+            lv_obj_set_style_translate_x(static_cast<lv_obj_t *>(obj), static_cast<lv_coord_t>(v), LV_PART_MAIN);
+        });
+        lv_anim_set_values(&a, offset, 0);
+        lv_anim_set_time(&a, MS_PROFILES);
+        lv_anim_set_path_cb(&a, easeOutPath);
+        lv_anim_start(&a);
+        lv_anim_t f;
+        lv_anim_init(&f);
+        lv_anim_set_var(&f, profileCard);
+        lv_anim_set_exec_cb(&f, animOpaCb);
+        lv_anim_set_values(&f, LV_OPA_TRANSP, LV_OPA_COVER);
+        lv_anim_set_time(&f, MS_PROFILES);
+        lv_anim_set_path_cb(&f, easeOutPath);
+        lv_anim_start(&f);
+    }
 }
 
 void PureAdaptiveUI::renderQuickSettings() {
@@ -1616,7 +1998,6 @@ void PureAdaptiveUI::renderQuickSettings() {
     setText(qsValues[1], value);
     setText(qsLabels[2], "Stop mode");
     setText(qsValues[2], byWeight ? "Weight" : "Time");
-
     const bool scale = controller->isVolumetricAvailable();
     setVisible(qsTare, scale);
     if (scale && ::millis() < tareShownUntil) {
@@ -1628,16 +2009,458 @@ void PureAdaptiveUI::renderQuickSettings() {
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
+// Dark Outline buttons: filled Start and outlined Stop blend over 220 ms; the action itself is immediate
+// ═════════════════════════════════════════════════════════════════════════════
+
+void PureAdaptiveUI::animateButton(lv_obj_t *button, uint8_t &mix, bool outline) {
+    lv_anim_del(button, buttonMixCb);
+    const uint8_t goal = outline ? 255 : 0;
+    if (reducedMotion) {
+        mix = goal;
+        if (button == flushButton)
+            applyFlushButtonMix();
+        else
+            applyButtonMix(button, mix);
+        return;
+    }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, button);
+    lv_anim_set_exec_cb(&a, buttonMixCb);
+    lv_anim_set_values(&a, mix, goal);
+    lv_anim_set_time(&a, MS_BUTTON);
+    lv_anim_set_path_cb(&a, easeOutPath);
+    lv_anim_start(&a);
+}
+
+void PureAdaptiveUI::buttonMixCb(void *var, int32_t value) {
+    PureAdaptiveUI *ui = instance;
+    auto *button = static_cast<lv_obj_t *>(var);
+    const auto mix = static_cast<uint8_t>(LV_CLAMP(0, value, 255));
+    if (button == ui->flushButton) {
+        ui->flushMix = mix;
+        ui->applyFlushButtonMix();
+        return;
+    }
+    if (button == ui->pg.action)
+        ui->actionMix = mix;
+    else if (button == ui->waterAction)
+        ui->waterMix = mix;
+    ui->applyButtonMix(button, mix);
+}
+
+void PureAdaptiveUI::applyButtonMix(lv_obj_t *button, uint8_t mix) {
+    // Alerts and neutral pages keep the warm Brew capsule, as in the reference warning and info screens.
+    const Tone t = button == waterAction ? Tone::Water : (tone == Tone::Critical || tone == Tone::Neutral ? Tone::Brew : tone);
+    const Palette &p = palette(t);
+    lv_obj_set_style_bg_color(button, lv_color_mix(C_BG, p.strong, mix), LV_PART_MAIN);
+    lv_obj_set_style_border_color(button, p.main, LV_PART_MAIN);
+    lv_obj_set_style_border_opa(button, mix, LV_PART_MAIN);
+    lv_obj_t *label = lv_obj_get_child(button, 0);
+    if (label != nullptr)
+        lv_obj_set_style_text_color(label, lv_color_mix(p.strong, C_BUTTON_TEXT, mix), LV_PART_MAIN);
+}
+
+void PureAdaptiveUI::applyFlushButtonMix() { lv_obj_invalidate(flushButton); }
+
+void PureAdaptiveUI::flushButtonDrawCb(lv_event_t *e) {
+    auto *ui = static_cast<PureAdaptiveUI *>(lv_event_get_user_data(e));
+    lv_obj_t *obj = lv_event_get_target(e);
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
+    const Palette &p = palette(Tone::Flush);
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    const lv_coord_t cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2;
+    const lv_coord_t r = ui->L(43);
+    const uint8_t mix = ui->flushMix;
+    const bool pressed = lv_obj_has_state(obj, LV_STATE_PRESSED);
+    const lv_opa_t pageOpa = lv_obj_get_style_opa_recursive(obj, LV_PART_MAIN);
+    const auto scaled = [pageOpa](int opa) { return static_cast<lv_opa_t>(opa * pageOpa / 255); };
+
+    lv_draw_rect_dsc_t circle;
+    lv_draw_rect_dsc_init(&circle);
+    circle.radius = LV_RADIUS_CIRCLE;
+    circle.bg_color = lv_color_mix(C_BG, p.strong, mix);
+    circle.bg_opa = scaled(pressed ? LV_OPA_70 : LV_OPA_COVER);
+    circle.border_color = p.main;
+    circle.border_width = LV_MAX(ui->L(1.2f), 1);
+    circle.border_opa = scaled(mix);
+    const lv_area_t disc = {static_cast<lv_coord_t>(cx - r), static_cast<lv_coord_t>(cy - r), static_cast<lv_coord_t>(cx + r),
+                            static_cast<lv_coord_t>(cy + r)};
+    lv_draw_rect(ctx, &circle, &disc);
+
+    // Play triangle (171,239 / 171,275 / 199,257) fades out while the square (166,243, 28 px) fades in.
+    if (mix < 255) {
+        lv_draw_rect_dsc_t tri;
+        lv_draw_rect_dsc_init(&tri);
+        tri.bg_color = C_FLUSH_GLYPH;
+        tri.bg_opa = scaled(255 - mix);
+        lv_point_t pts[3] = {{static_cast<lv_coord_t>(cx + ui->L(-9)), static_cast<lv_coord_t>(cy + ui->L(-18))},
+                             {static_cast<lv_coord_t>(cx + ui->L(-9)), static_cast<lv_coord_t>(cy + ui->L(18))},
+                             {static_cast<lv_coord_t>(cx + ui->L(19)), cy}};
+        lv_draw_polygon(ctx, &tri, pts, 3);
+    }
+    if (mix > 0) {
+        lv_draw_rect_dsc_t sq;
+        lv_draw_rect_dsc_init(&sq);
+        sq.bg_color = p.strong;
+        sq.bg_opa = scaled(mix);
+        sq.radius = ui->L(3);
+        const lv_coord_t h = ui->L(14);
+        const lv_area_t square = {static_cast<lv_coord_t>(cx - h), static_cast<lv_coord_t>(cy - h),
+                                  static_cast<lv_coord_t>(cx + h), static_cast<lv_coord_t>(cy + h)};
+        lv_draw_rect(ctx, &sq, &square);
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Dynamic Halo
+// ═════════════════════════════════════════════════════════════════════════════
+
+void PureAdaptiveUI::setHalo(Tone t, float progress, bool breathing) {
+    const unsigned long now = ::millis();
+    const lv_color_t color = palette(t).main;
+    if (!haloOn) {
+        haloOn = true;
+        haloShown = haloFrom = haloGoal = progress;
+        haloLevelShown = 0.0f;
+    }
+    haloColor = color;
+    if (haloLevelGoal != 1.0f && !(view == View::Complete && shotAborted)) {
+        haloLevelFrom = haloLevelShown;
+        haloLevelGoal = 1.0f;
+        haloFadeStart = now;
+    }
+    if (fabsf(progress - haloGoal) > 0.002f) {
+        haloFrom = haloShown;
+        haloGoal = progress;
+        haloMoveStart = now;
+    }
+    if (breathing != haloBreathing) {
+        haloBreathing = breathing;
+        if (!breathing)
+            haloBreath = 1.0f;
+    }
+    invalidateHalo();
+}
+
+void PureAdaptiveUI::haloOff() {
+    if (!haloOn || haloLevelGoal == 0.0f)
+        return;
+    haloLevelFrom = haloLevelShown;
+    haloLevelGoal = 0.0f;
+    haloFadeStart = ::millis();
+    haloBreathing = false;
+}
+
+// Once, after a successful shot or timed flush (1.4 s); never after an abort.
+void PureAdaptiveUI::pulseHalo() {
+    if (!reducedMotion)
+        pulseStart = ::millis();
+}
+
+// Only the ring band is redrawn: 16 boxes around the circle instead of the whole screen.
+void PureAdaptiveUI::invalidateHalo() {
+    const float r = HALO_RADIUS * scale;
+    const float band = (HALO_WIDTHS[0] / 2.0f + 2.0f) * scale;
+    for (int i = 0; i < 16; i++) {
+        float x1 = 1e9f, y1 = 1e9f, x2 = -1e9f, y2 = -1e9f;
+        for (int k = 0; k <= 4; k++) {
+            const float a = (i + k / 4.0f) * (2.0f * static_cast<float>(M_PI) / 16.0f);
+            for (float rr : {r - band, r + band}) {
+                const float x = centerX + cosf(a) * rr, y = centerY + sinf(a) * rr;
+                x1 = LV_MIN(x1, x);
+                y1 = LV_MIN(y1, y);
+                x2 = LV_MAX(x2, x);
+                y2 = LV_MAX(y2, y);
+            }
+        }
+        const lv_area_t area = {static_cast<lv_coord_t>(floorf(x1) - 1), static_cast<lv_coord_t>(floorf(y1) - 1),
+                                static_cast<lv_coord_t>(ceilf(x2) + 1), static_cast<lv_coord_t>(ceilf(y2) + 1)};
+        lv_obj_invalidate_area(haloObj, &area);
+    }
+}
+
+void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
+    auto *ui = static_cast<PureAdaptiveUI *>(lv_event_get_user_data(e));
+    if (!ui->haloOn || ui->haloLevelShown <= 0.0f || ui->haloLevel <= 0)
+        return;
+    const float progress = ui->haloShown;
+    if (progress <= 0.001f)
+        return;
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
+    const float strength = HALO_LEVELS[LV_MIN(ui->haloLevel, 2)] * ui->haloLevelShown * ui->haloBreath * (1.0f + ui->haloPulse);
+    const lv_point_t center = {ui->centerX, ui->centerY};
+    // Clockwise from 12 o'clock; a full ring is drawn as a closed circle.
+    const bool full = progress >= 0.999f;
+    const uint16_t start = 270;
+    const uint16_t end = static_cast<uint16_t>((270 + static_cast<int>(lroundf(360.0f * progress))) % 360);
+    // The ring always lies on black, so the four layers are composited here (widest first, each narrower one on
+    // top) and drawn opaque. At 1-8 % alpha RGB565 blending keeps green (6 bit) but drops red and blue (5 bit), which
+    // tints a warm glow green; rounding by hand keeps the hue and skips a layer too faint to show it.
+    const float base[3] = {static_cast<float>(LV_COLOR_GET_R(ui->haloColor) << 3),
+                           static_cast<float>(LV_COLOR_GET_G(ui->haloColor) << 2),
+                           static_cast<float>(LV_COLOR_GET_B(ui->haloColor) << 3)};
+    float acc[3] = {0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 4; i++) {
+        const float a = LV_MIN(HALO_OPACITIES[i] * strength, 1.0f);
+        for (int c = 0; c < 3; c++)
+            acc[c] = acc[c] * (1.0f - a) + base[c] * a;
+        const int r5 = static_cast<int>(lroundf(acc[0] / 8.0f)), b5 = static_cast<int>(lroundf(acc[2] / 8.0f));
+        int g6 = static_cast<int>(lroundf(acc[1] / 4.0f));
+        const float ref = LV_MAX(acc[0], acc[2]);
+        const int refStep = acc[0] >= acc[2] ? r5 : b5;
+        if (ref > 0.0f)
+            g6 = LV_MIN(g6, static_cast<int>(lroundf(2.0f * refStep * acc[1] / ref)));
+        if (r5 == 0 && b5 == 0 && g6 == 0)
+            continue;
+        lv_draw_arc_dsc_t arc;
+        lv_draw_arc_dsc_init(&arc);
+        arc.color = lv_color_make(static_cast<uint8_t>(LV_MIN(r5, 31) << 3), static_cast<uint8_t>(LV_MIN(g6, 63) << 2),
+                                  static_cast<uint8_t>(LV_MIN(b5, 31) << 3));
+        arc.width = LV_MAX(static_cast<lv_coord_t>(lroundf(HALO_WIDTHS[i] * ui->scale)), 1);
+        arc.opa = LV_OPA_COVER;
+        arc.rounded = full ? 0 : 1;
+        const uint16_t radius = static_cast<uint16_t>(lroundf(HALO_RADIUS * ui->scale + arc.width / 2.0f));
+        if (full)
+            lv_draw_arc(ctx, &arc, &center, radius, 0, 360);
+        else
+            lv_draw_arc(ctx, &arc, &center, radius, start, end);
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Motion tick (33 ms): halo progress/fade/breath/pulse, water wave, flush spray. Phases come from the clock, so
+// repeated telemetry never restarts an animation.
+// ═════════════════════════════════════════════════════════════════════════════
+
+void PureAdaptiveUI::motionTimerCb(lv_timer_t *timer) { static_cast<PureAdaptiveUI *>(timer->user_data)->stepMotion(); }
+
+void PureAdaptiveUI::stepMotion() {
+    const unsigned long now = ::millis();
+    bool changed = false;
+    if (haloShown != haloGoal) {
+        const float t = reducedMotion ? 1.0f : (now - haloMoveStart) / static_cast<float>(MS_HALO_PROGRESS);
+        haloShown = t >= 1.0f ? haloGoal : haloFrom + (haloGoal - haloFrom) * easeOut(t);
+        changed = true;
+    }
+    if (haloLevelShown != haloLevelGoal) {
+        const float t = reducedMotion ? 1.0f : (now - haloFadeStart) / static_cast<float>(MS_HALO_FADE);
+        haloLevelShown = t >= 1.0f ? haloLevelGoal : haloLevelFrom + (haloLevelGoal - haloLevelFrom) * easeOut(t);
+        if (haloLevelShown <= 0.0f && haloLevelGoal <= 0.0f)
+            haloOn = false;
+        changed = true;
+    }
+    if (haloBreathing && !reducedMotion) {
+        const float phase = (now % MS_STEAM_BREATHE) / static_cast<float>(MS_STEAM_BREATHE);
+        const float breath = 0.62f + 0.38f * (0.5f + 0.5f * cosf(2.0f * static_cast<float>(M_PI) * phase));
+        if (fabsf(breath - haloBreath) > 0.01f) {
+            haloBreath = breath;
+            changed = true;
+        }
+    } else if (haloBreath != 1.0f) {
+        haloBreath = 1.0f;
+        changed = true;
+    }
+    if (pulseStart != 0) {
+        const float t = (now - pulseStart) / static_cast<float>(MS_COMPLETION);
+        if (t >= 1.0f) {
+            pulseStart = 0;
+            haloPulse = 0.0f;
+        } else {
+            haloPulse = 0.9f * sinf(static_cast<float>(M_PI) * t);
+        }
+        changed = true;
+    }
+    if (changed)
+        invalidateHalo();
+    if (!reducedMotion && view == View::Water && waterRunning)
+        lv_obj_invalidate(waterDrop);
+    if (!reducedMotion && view == View::FlushRun)
+        lv_obj_invalidate(flushSpray);
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Icons and illustrations (supplied SVG geometry, drawn as round-capped strokes)
+// ═════════════════════════════════════════════════════════════════════════════
+
+static void drawPolyline(lv_draw_ctx_t *ctx, const lv_draw_line_dsc_t *dsc, const lv_point_t *pts, int count) {
+    for (int i = 1; i < count; i++)
+        lv_draw_line(ctx, dsc, &pts[i - 1], &pts[i]);
+}
+
+void PureAdaptiveUI::iconDrawCb(lv_event_t *e) {
+    lv_obj_t *obj = lv_event_get_target(e);
+    const auto *info = static_cast<const IconInfo *>(lv_obj_get_user_data(obj));
+    if (info == nullptr)
+        return;
+    lv_area_t area;
+    lv_obj_get_coords(obj, &area);
+    const float k = lv_area_get_width(&area) / 32.0f; // SVG grid
+    lv_draw_line_dsc_t line;
+    lv_draw_line_dsc_init(&line);
+    line.color = info->color;
+    line.width = LV_MAX(static_cast<lv_coord_t>(lroundf(1.7f * k)), 2);
+    line.round_start = line.round_end = 1;
+    line.opa = lv_obj_get_style_opa_recursive(obj, LV_PART_MAIN); // follow page fades
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
+    lv_point_t pts[48];
+    for (int l = 0; l < info->icon->count; l++) {
+        const PaPolyline &poly = info->icon->lines[l];
+        const int n = LV_MIN(poly.count, 48);
+        for (int i = 0; i < n; i++)
+            pts[i] = {static_cast<lv_coord_t>(lroundf(area.x1 + poly.xy[2 * i] / 10.0f * k)),
+                      static_cast<lv_coord_t>(lroundf(area.y1 + poly.xy[2 * i + 1] / 10.0f * k))};
+        if (n == 2 && abs(pts[0].x - pts[1].x) <= 1 && abs(pts[0].y - pts[1].y) <= 1) { // the info icon's dot
+            lv_draw_rect_dsc_t dot;
+            lv_draw_rect_dsc_init(&dot);
+            dot.bg_color = info->color;
+            dot.bg_opa = line.opa;
+            dot.radius = LV_RADIUS_CIRCLE;
+            const lv_coord_t h = line.width / 2;
+            const lv_area_t d = {static_cast<lv_coord_t>(pts[0].x - h), static_cast<lv_coord_t>(pts[0].y - h),
+                                 static_cast<lv_coord_t>(pts[0].x + h), static_cast<lv_coord_t>(pts[0].y + h)};
+            lv_draw_rect(ctx, &dot, &d);
+            continue;
+        }
+        drawPolyline(ctx, &line, pts, n);
+    }
+}
+
+// Water drop from the supplied geometry: outline (2 px), 6 % fill, highlight.
+void PureAdaptiveUI::dropDrawCb(lv_event_t *e) {
+    auto *ui = static_cast<PureAdaptiveUI *>(lv_event_get_user_data(e));
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
+    const Palette &w = palette(Tone::Water);
+    const lv_opa_t pageOpa = lv_obj_get_style_opa_recursive(lv_event_get_target(e), LV_PART_MAIN);
+    const PaPolyline &drop = PA_DROP_LINES[0];
+    const int n = LV_MIN(static_cast<int>(drop.count), 64);
+    lv_point_t pts[64];
+    for (int i = 0; i < n; i++)
+        pts[i] = {ui->X(drop.xy[2 * i] / 10.0f), ui->Y(drop.xy[2 * i + 1] / 10.0f)};
+
+    // Filled column by column: LVGL's polygon fill needs a mask per edge and has only 16 mask slots.
+    lv_draw_rect_dsc_t fill;
+    lv_draw_rect_dsc_init(&fill);
+    fill.bg_color = w.main;
+    fill.bg_opa = static_cast<lv_opa_t>(15 * pageOpa / 255); // .06
+    lv_draw_rect_dsc_t wave;
+    lv_draw_rect_dsc_init(&wave);
+    wave.bg_color = w.main;
+    wave.bg_opa = static_cast<lv_opa_t>(89 * pageOpa / 255); // .35
+    // While running, a symbolic wave (crest y 132 ± 6.5, period 80) moves through the lower drop (2.5 s), never a level.
+    const float phase = ui->reducedMotion ? 0.0f : (::millis() % MS_WATER_WAVE) / static_cast<float>(MS_WATER_WAVE);
+    for (lv_coord_t x = ui->X(151); x <= ui->X(209); x++) {
+        const float rx = 180.0f + (x - ui->centerX) / ui->scale;
+        float top = 1e9f, bottom = -1.0f; // where this column crosses the outline
+        for (int i = 1; i < n; i++) {
+            const float ax = drop.xy[2 * (i - 1)] / 10.0f, ay = drop.xy[2 * (i - 1) + 1] / 10.0f;
+            const float bx = drop.xy[2 * i] / 10.0f, by = drop.xy[2 * i + 1] / 10.0f;
+            if ((rx >= ax && rx <= bx) || (rx >= bx && rx <= ax)) {
+                const float t = fabsf(bx - ax) < 1e-3f ? 0.0f : (rx - ax) / (bx - ax);
+                const float y = ay + (by - ay) * t;
+                top = LV_MIN(top, y);
+                bottom = LV_MAX(bottom, y);
+            }
+        }
+        if (bottom < 0.0f || bottom - top < 1.0f)
+            continue;
+        const lv_area_t col = {x, ui->Y(top), x, ui->Y(bottom)};
+        lv_draw_rect(ctx, &fill, &col);
+        if (!ui->waterRunning)
+            continue;
+        const float crest = 132.0f + 6.5f * sinf(2.0f * static_cast<float>(M_PI) * ((rx - 120.0f) / 80.0f - phase));
+        const float from = LV_MAX(crest, top);
+        if (from >= bottom - 1.5f)
+            continue;
+        const lv_area_t waveCol = {x, ui->Y(from), x, static_cast<lv_coord_t>(ui->Y(bottom) - 2)};
+        lv_draw_rect(ctx, &wave, &waveCol);
+    }
+
+    lv_draw_line_dsc_t line;
+    lv_draw_line_dsc_init(&line);
+    line.color = w.main;
+    line.width = LV_MAX(ui->L(2), 2);
+    line.round_start = line.round_end = 1;
+    line.opa = pageOpa;
+    drawPolyline(ctx, &line, pts, n);
+    const PaPolyline &shineLine = PA_DROP_SHINE_LINES[0];
+    lv_point_t shine[16];
+    const int m = LV_MIN(static_cast<int>(shineLine.count), 16);
+    for (int i = 0; i < m; i++)
+        shine[i] = {ui->X(shineLine.xy[2 * i] / 10.0f), ui->Y(shineLine.xy[2 * i + 1] / 10.0f)};
+    drawPolyline(ctx, &line, shine, m);
+}
+
+// Group head (two bars) and five spray strokes; while flushing, dashes travel down the strokes (1.1 s).
+void PureAdaptiveUI::sprayDrawCb(lv_event_t *e) {
+    auto *ui = static_cast<PureAdaptiveUI *>(lv_event_get_user_data(e));
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
+    const Palette &f = palette(Tone::Flush);
+    lv_draw_line_dsc_t line;
+    lv_draw_line_dsc_init(&line);
+    line.color = f.main;
+    line.width = LV_MAX(ui->L(2.2f), 2);
+    line.round_start = line.round_end = 1;
+    line.opa = lv_obj_get_style_opa_recursive(lv_event_get_target(e), LV_PART_MAIN);
+    const lv_point_t bars[4] = {
+        {ui->X(140), ui->Y(85)}, {ui->X(220), ui->Y(85)}, {ui->X(149), ui->Y(94)}, {ui->X(211), ui->Y(94)}};
+    lv_draw_line(ctx, &line, &bars[0], &bars[1]);
+    lv_draw_line(ctx, &line, &bars[2], &bars[3]);
+    const float tops[5] = {163.2f, 171.6f, 180.0f, 188.4f, 196.8f};
+    const float bottoms[5] = {156.0f, 168.0f, 180.0f, 192.0f, 204.0f};
+    const bool animate = ui->flushRunning && !ui->reducedMotion;
+    const float phase = animate ? (::millis() % MS_FLUSH_SPRAY) / static_cast<float>(MS_FLUSH_SPRAY) : 0.0f;
+    for (int s = 0; s < 5; s++) {
+        const float x0 = tops[s], y0 = 107.0f, x1 = bottoms[s], y1 = 142.0f;
+        if (!animate) {
+            const lv_point_t a = {ui->X(x0), ui->Y(y0)}, b = {ui->X(x1), ui->Y(y1)};
+            lv_draw_line(ctx, &line, &a, &b);
+            continue;
+        }
+        // Dash 6, gap 5 along the stroke, offset by the phase so the pattern flows downward.
+        const float len = sqrtf((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+        const float period = 11.0f;
+        for (float d = -period + phase * period; d < len; d += period) {
+            const float a0 = LV_MAX(d, 0.0f), a1 = LV_MIN(d + 6.0f, len);
+            if (a1 <= a0)
+                continue;
+            const lv_point_t a = {ui->X(x0 + (x1 - x0) * a0 / len), ui->Y(y0 + (y1 - y0) * a0 / len)};
+            const lv_point_t b = {ui->X(x0 + (x1 - x0) * a1 / len), ui->Y(y0 + (y1 - y0) * a1 / len)};
+            lv_draw_line(ctx, &line, &a, &b);
+        }
+    }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 // Interaction
 // ═════════════════════════════════════════════════════════════════════════════
+
+// While a page slides or fades, only its destination accepts taps, so a lifting finger cannot hit the old one.
+bool PureAdaptiveUI::acceptsInput(lv_obj_t *target) const {
+    lv_obj_t *page = target;
+    while (page != nullptr && lv_obj_get_parent(page) != screen)
+        page = lv_obj_get_parent(page);
+    return page == nullptr || page == pageFor(view);
+}
 
 void PureAdaptiveUI::eventCb(lv_event_t *e) {
     auto *ui = static_cast<PureAdaptiveUI *>(lv_event_get_user_data(e));
     lv_obj_t *target = lv_event_get_current_target(e);
     const auto action = static_cast<Action>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(target)));
     const lv_event_code_t code = lv_event_get_code(e);
+    if (code != LV_EVENT_PRESSED && code != LV_EVENT_SHORT_CLICKED && code != LV_EVENT_LONG_PRESSED &&
+        code != LV_EVENT_RELEASED && code != LV_EVENT_PRESS_LOST)
+        return;
+    if (action == A_FLUSH_BUTTON)
+        lv_obj_invalidate(target); // pressed tint is drawn by hand
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST)
+        return;
+    // Every running-process control lives on the destination page, so this never blocks Stop.
+    if (!ui->acceptsInput(target))
+        return;
 
-    if (action == A_PRIMARY) {
+    if (action == A_PRIMARY || action == A_FLUSH_BUTTON || action == A_WATER_ACTION) {
         if (code == LV_EVENT_PRESSED)
             ui->onPrimaryPressed();
         else if (code == LV_EVENT_SHORT_CLICKED)
@@ -1659,13 +2482,27 @@ void PureAdaptiveUI::eventCb(lv_event_t *e) {
     const bool idle = !ui->controller->isActive();
     switch (action) {
     case A_TARGET:
-        ui->onTargetClicked();
+        if (ui->view == View::Brew)
+            ui->openEditor(EditTarget::Temperature, Page::Brew);
         break;
-    case A_CONTEXT:
-        ui->onContextClicked();
+    case A_PROFILE:
+        if (ui->view == View::Brew) {
+            {
+                std::lock_guard<std::mutex> guard(ui->profilesMutex);
+                ui->browseIndex = 0; // the selected profile is always first
+                ui->renderedBrowseIndex = -1;
+            }
+            ui->reloadProfiles();
+            ui->page = Page::Profiles;
+        }
         break;
     case A_LINK:
-        ui->onLinkClicked();
+        if (ui->view == View::Confirm) {
+            ui->controller->cancelBrewConfirm();
+        } else if (ui->view == View::Editor && ui->profileDirty) {
+            ui->controller->onProfileSave();
+            ui->profileDirty = false;
+        }
         break;
     case A_MINUS:
         ui->onAdjust(-1);
@@ -1678,6 +2515,10 @@ void PureAdaptiveUI::eventCb(lv_event_t *e) {
         break;
     case A_WAKE:
         ui->onWake();
+        break;
+    case A_WATER_TARGET:
+        if (idle && !ui->controller->getSystemInfo().capabilities.dualBoiler)
+            ui->openEditor(EditTarget::WaterTemperature, Page::Water);
         break;
     case A_MENU_BREW:
         if (idle)
@@ -1735,14 +2576,10 @@ void PureAdaptiveUI::onGesture(lv_dir_t dir) {
     bool handled = true;
     const bool horizontal = dir == LV_DIR_LEFT || dir == LV_DIR_RIGHT;
     switch (view) {
-    case View::Shot:
     case View::Complete:
-        if (horizontal && !lv_obj_has_flag(pg.linkHit, LV_OBJ_FLAG_HIDDEN))
-            chartVisible = !chartVisible; // never stops or resets the shot; sampling continues either way
-        else if (view == View::Complete && dir == LV_DIR_TOP)
+        handled = dir == LV_DIR_TOP;
+        if (handled)
             openMenu();
-        else
-            handled = false;
         break;
     case View::Brew:
         if (dir == LV_DIR_TOP)
@@ -1788,7 +2625,7 @@ void PureAdaptiveUI::onGesture(lv_dir_t dir) {
             page = Page::Menu;
         break;
     default:
-        handled = false;
+        handled = false; // a running process has no gesture navigation
         break;
     }
     if (handled) {
@@ -1812,17 +2649,22 @@ void PureAdaptiveUI::onPrimaryClicked() {
         controller->activate(); // original path, including the warning confirmation
         break;
     case View::Shot:
+        controller->deactivate();
+        break;
     case View::FlushRun:
+        flushStoppedByUi = true;
+        controller->deactivate();
+        break;
+    case View::FlushIdle:
+        if (controller->getSettings().getFlushDuration() > 0)
+            startFlushHold();
+        break;
     case View::Grind:
-        if (view == View::Grind)
-            controller->deactivateGrind();
-        else
-            controller->deactivate();
+        controller->deactivateGrind();
         break;
     case View::Complete:
         controller->deactivate();
         controller->clear();
-        chartVisible = false;
         break;
     case View::Steam: {
         bool running;
@@ -1835,6 +2677,8 @@ void PureAdaptiveUI::onPrimaryClicked() {
             controller->deactivate();
         else if (controller->getSystemInfo().capabilities.dualBoiler)
             controller->toggleSteamHeater();
+        else
+            controller->activate(); // restart steam assist once steam is ready (as the web app can)
         break;
     }
     case View::Water:
@@ -1844,10 +2688,6 @@ void PureAdaptiveUI::onPrimaryClicked() {
             controller->deactivate();
         else
             controller->activate();
-        break;
-    case View::FlushIdle:
-        if (controller->getSettings().getFlushDuration() > 0)
-            startFlushHold();
         break;
     case View::Editor:
         page = editorParent;
@@ -1883,58 +2723,24 @@ void PureAdaptiveUI::startFlushHold() {
     rerender = true;
 }
 
-void PureAdaptiveUI::onTargetClicked() {
-    if (view == View::Brew)
-        openEditor(EditTarget::Temperature, Page::Brew);
-}
-
-void PureAdaptiveUI::onContextClicked() {
-    if (view != View::Brew)
-        return;
-    {
-        std::lock_guard<std::mutex> guard(profilesMutex);
-        browseIndex = 0; // the selected profile is always first
-        renderedBrowseIndex = -1;
-    }
-    reloadProfiles();
-    page = Page::Profiles;
-}
-
-void PureAdaptiveUI::onLinkClicked() {
-    switch (view) {
-    case View::Shot:
-    case View::Complete:
-        chartVisible = !chartVisible;
-        break;
-    case View::Confirm:
-        controller->cancelBrewConfirm();
-        break;
-    case View::Editor:
-        if (profileDirty) {
-            controller->onProfileSave();
-            profileDirty = false;
-        }
-        break;
-    default:
-        break;
-    }
-}
-
 void PureAdaptiveUI::onAdjust(int direction) {
     const bool dualBoiler = controller->getSystemInfo().capabilities.dualBoiler;
     switch (view) {
-    case View::Steam: // action_on_steam_temp_raise/lower
+    case View::Steam: // action_on_steam_temp_raise/lower; never while steam assist runs
+        if (controller->isActive())
+            break;
         if (dualBoiler)
             direction > 0 ? controller->raiseSteamTemp() : controller->lowerSteamTemp();
         else
             direction > 0 ? controller->raiseTemp() : controller->lowerTemp();
         break;
-    case View::Water:
-        if (!dualBoiler)
-            direction > 0 ? controller->raiseTemp() : controller->lowerTemp();
-        break;
-    case View::Editor: // action_on_brew_temp_* / action_on_brew_time_*: temporary until saved
-        profileDirty = true;
+    case View::Editor:
+        if (editTarget == EditTarget::WaterTemperature) {
+            if (!dualBoiler)
+                direction > 0 ? controller->raiseTemp() : controller->lowerTemp();
+            break;
+        }
+        profileDirty = true; // action_on_brew_temp_* / action_on_brew_time_*: temporary until saved
         if (editTarget == EditTarget::Temperature)
             direction > 0 ? controller->raiseTemp() : controller->lowerTemp();
         else
@@ -1961,6 +2767,9 @@ void PureAdaptiveUI::onHome() {
     case View::Profiles:
     case View::QuickSettings:
         page = Page::Brew;
+        break;
+    case View::Editor:
+        page = editorParent;
         break;
     case View::Info:
         page = Page::Menu;
@@ -2008,6 +2817,8 @@ void PureAdaptiveUI::selectMode(Page target) {
         break;
     }
     page = target;
+    menuReturnPage = target;
+    modeChosen = true;
     lastMode = controller->getMode();
 }
 
@@ -2030,6 +2841,7 @@ void PureAdaptiveUI::openEditor(EditTarget target, Page parent) {
 void PureAdaptiveUI::browseProfile(int delta) {
     std::lock_guard<std::mutex> guard(profilesMutex);
     const int count = static_cast<int>(profiles.size());
+    browseDirection = delta;
     browseIndex = LV_CLAMP(0, browseIndex + delta, LV_MAX(count - 1, 0));
 }
 
@@ -2061,219 +2873,4 @@ void PureAdaptiveUI::tare() {
     controller->getClientController()->tareHardwareScale();
     BLEScales.tare();
     tareShownUntil = ::millis() + TARE_FEEDBACK_MS;
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// Shot chart
-// ═════════════════════════════════════════════════════════════════════════════
-
-void PureAdaptiveUI::sampleShot() {
-    if (shotHistory == nullptr)
-        return;
-    std::lock_guard<std::recursive_mutex> guard(controller->getProcessLock());
-    Process *process = controller->getProcess();
-    if (process == nullptr || process->getType() != MODE_BREW || !process->isActive() ||
-        static_cast<BrewProcess *>(process)->isUtility()) {
-        if (shotLive) {
-            shotLive = false;
-            renderShotChart(); // whole shot once it ended
-        }
-        return;
-    }
-    auto *bp = static_cast<BrewProcess *>(process);
-    const bool volumetric = controller->isVolumetricAvailable();
-    if (bp->processStarted != shotStarted) {
-        shotStarted = bp->processStarted;
-        shotLive = true;
-        historyStart = historyCount = 0;
-        lastSample = 0;
-        peakPressure = 0.0f;
-        weightSampled = false;
-        pressureRange = 12.0f;
-        const float target = volumetric ? static_cast<float>(bp->getBrewVolume()) : 0.0f;
-        weightRange = target > 0.0f ? ceilf(target * 1.1f / 10.0f) * 10.0f : 50.0f;
-    }
-    const unsigned long now = ::millis();
-    if (lastSample != 0 && now - lastSample < SHOT_SAMPLE_MS)
-        return;
-    lastSample = lastSample == 0 || now - lastSample >= 2 * SHOT_SAMPLE_MS ? now : lastSample + SHOT_SAMPLE_MS;
-
-    const float pressure = controller->getCurrentPressure();
-    const float targetPressure = controller->getTargetPressure();
-    const float weight = volumetric ? static_cast<float>(bp->currentVolume) : NAN;
-    weightSampled = weightSampled || volumetric;
-    peakPressure = LV_MAX(peakPressure, pressure);
-    while (pressure > pressureRange || targetPressure > pressureRange)
-        pressureRange += 2.0f;
-    while (!std::isnan(weight) && weight > weightRange)
-        weightRange += 10.0f;
-    if (historyCount == HISTORY_POINTS) {
-        historyStart = (historyStart + 1) % HISTORY_POINTS;
-        historyCount--;
-    }
-    ShotSample &sample = shotHistory[(historyStart + historyCount) % HISTORY_POINTS];
-    sample.pressure = controller->getSystemInfo().capabilities.pressure ? pressure : NAN;
-    sample.targetPressure = targetPressure > 0.0f ? targetPressure : NAN;
-    sample.weight = weight;
-    historyCount++;
-    renderShotChart();
-}
-
-// Live: the last 30 s. After the shot: the whole shot, like the Stock chart's zoom-out.
-void PureAdaptiveUI::renderShotChart() {
-    const int total = historyCount;
-    const int count = LV_MIN(total, CHART_POINTS);
-    const float start = shotLive ? static_cast<float>(total - count) : 0.0f;
-    const int shown = shotLive ? count : LV_MIN(total, CHART_POINTS);
-    const float step = shown > 1 ? (total - 1 - start) / (shown - 1) : 0.0f;
-    for (int j = 0; j < CHART_POINTS; j++) {
-        if (j >= shown) {
-            pointsPressure[j] = pointsTarget[j] = pointsWeight[j] = LV_CHART_POINT_NONE;
-            continue;
-        }
-        const int pick = j == shown - 1 ? total - 1 : static_cast<int>(lroundf(start + j * step));
-        const ShotSample &s = shotHistory[(historyStart + pick) % HISTORY_POINTS];
-        pointsPressure[j] = std::isnan(s.pressure) ? LV_CHART_POINT_NONE : scaleValue(s.pressure, pressureRange);
-        pointsTarget[j] = std::isnan(s.targetPressure) ? LV_CHART_POINT_NONE : scaleValue(s.targetPressure, pressureRange);
-        pointsWeight[j] = std::isnan(s.weight) ? LV_CHART_POINT_NONE : scaleValue(s.weight, weightRange);
-    }
-    lv_chart_refresh(pg.chart);
-}
-
-void PureAdaptiveUI::chartDrawCb(lv_event_t *e) {
-    auto *dsc = lv_event_get_draw_part_dsc(e);
-    auto *ui = static_cast<PureAdaptiveUI *>(lv_event_get_user_data(e));
-    if (dsc == nullptr || dsc->part != LV_PART_ITEMS || dsc->line_dsc == nullptr)
-        return;
-    const bool target = dsc->sub_part_ptr == ui->seriesTarget;
-    dsc->line_dsc->dash_width = target ? ui->L(4) : 0;
-    dsc->line_dsc->dash_gap = target ? ui->L(4) : 0;
-    dsc->line_dsc->width = dsc->sub_part_ptr == ui->seriesPressure ? ui->L(3) : ui->L(2.5f);
-    if (target)
-        dsc->line_dsc->width = LV_MAX(ui->L(1.5f), 1);
-    dsc->line_dsc->round_start = dsc->line_dsc->round_end = !target;
-}
-
-// ═════════════════════════════════════════════════════════════════════════════
-// Icons (monochrome line icons from the reference, drawn with LVGL primitives)
-// ═════════════════════════════════════════════════════════════════════════════
-
-namespace {
-struct IconPen {
-    lv_draw_ctx_t *ctx;
-    lv_draw_line_dsc_t line;
-    lv_draw_arc_dsc_t arc;
-    float cx, cy, k;
-    lv_point_t p(float x, float y) const {
-        return {static_cast<lv_coord_t>(lroundf(cx + x * k)), static_cast<lv_coord_t>(lroundf(cy + y * k))};
-    }
-    void seg(float x1, float y1, float x2, float y2) {
-        const lv_point_t a = p(x1, y1), b = p(x2, y2);
-        lv_draw_line(ctx, &line, &a, &b);
-    }
-    void arcTo(float x, float y, float r, uint16_t start, uint16_t end) {
-        const lv_point_t c = p(x, y);
-        lv_draw_arc(ctx, &arc, &c, static_cast<uint16_t>(lroundf(r * k + arc.width / 2.0f)), start, end);
-    }
-    void quad(float x0, float y0, float qx, float qy, float x1, float y1) {
-        float px = x0, py = y0;
-        for (int i = 1; i <= 8; i++) {
-            const float t = i / 8.0f, u = 1.0f - t;
-            const float x = u * u * x0 + 2 * u * t * qx + t * t * x1;
-            const float y = u * u * y0 + 2 * u * t * qy + t * t * y1;
-            seg(px, py, x, y);
-            px = x;
-            py = y;
-        }
-    }
-};
-} // namespace
-
-void PureAdaptiveUI::iconDrawCb(lv_event_t *e) {
-    lv_obj_t *obj = lv_event_get_target(e);
-    const auto icon = static_cast<Icon>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(obj)));
-    lv_area_t area;
-    lv_obj_get_coords(obj, &area);
-    const float size = static_cast<float>(lv_area_get_width(&area));
-    lv_color_t color = C_PRIMARY;
-    float units = 56.0f; // reference units spanned by the object
-    switch (icon) {
-    case ICON_STEAM:
-        color = C_HEATING;
-        break;
-    case ICON_DROP:
-    case ICON_SHOWER:
-        color = C_LIVE;
-        break;
-    case ICON_POWER:
-    case ICON_INFO:
-        color = C_SECONDARY;
-        units = 28.0f;
-        break;
-    case ICON_POWER_STANDBY:
-        color = C_SECONDARY;
-        units = 40.0f;
-        break;
-    default:
-        break;
-    }
-    IconPen pen;
-    pen.ctx = lv_event_get_draw_ctx(e);
-    pen.k = size / units;
-    pen.cx = (area.x1 + area.x2) / 2.0f;
-    pen.cy = (area.y1 + area.y2) / 2.0f;
-    const float stroke = icon == ICON_POWER || icon == ICON_POWER_STANDBY || icon == ICON_INFO ? 2.0f : 2.5f;
-    lv_draw_line_dsc_init(&pen.line);
-    pen.line.color = color;
-    pen.line.width = LV_MAX(static_cast<lv_coord_t>(lroundf(stroke * pen.k)), 2);
-    pen.line.round_start = pen.line.round_end = 1;
-    lv_draw_arc_dsc_init(&pen.arc);
-    pen.arc.color = color;
-    pen.arc.width = pen.line.width;
-    pen.arc.rounded = 1;
-
-    switch (icon) {
-    case ICON_CUP: // M-15 -18 H10 V-3 A12.5 12.5 0 0 1 -15 -3Z  M10 -14 H15 A6 6 0 0 1 10 -2  M-19 13 H18
-        pen.seg(-15, -18, 10, -18);
-        pen.seg(10, -18, 10, -3);
-        pen.seg(-15, -3, -15, -18);
-        pen.arcTo(-2.5f, -3, 12.5f, 0, 180);
-        pen.seg(10, -14, 13, -14);
-        pen.arcTo(12.5f, -8, 6.5f, 293, 113);
-        pen.seg(-19, 13, 18, 13);
-        break;
-    case ICON_STEAM:
-        for (float x : {-10.0f, 0.0f, 10.0f}) {
-            pen.quad(x, 9, x - 8, 2, x, -6);
-            pen.quad(x, -6, x + 8, -13, x, -21);
-        }
-        break;
-    case ICON_DROP:
-        pen.quad(0, -23, -17, -2, -14, 5);
-        pen.arcTo(0, -0.4f, 15, 21, 159);
-        pen.quad(14, 5, 17, -2, 0, -23);
-        break;
-    case ICON_SHOWER:
-        pen.seg(-18, -16, 18, -16);
-        pen.seg(-13, -10, 13, -10);
-        pen.seg(-12, -2, -16, 7);
-        pen.seg(0, -2, 0, 8);
-        pen.seg(12, -2, 16, 7);
-        pen.seg(-17, 13, -17, 16);
-        pen.seg(0, 14, 0, 18);
-        pen.seg(17, 13, 17, 16);
-        break;
-    case ICON_POWER:
-    case ICON_POWER_STANDBY:
-        pen.seg(0, -12, 0, -1);
-        pen.arcTo(0, 0, 10, 315, 225);
-        break;
-    case ICON_INFO:
-        pen.arcTo(0, 0, 9, 0, 360);
-        pen.seg(0, -1, 0, 5);
-        pen.arcTo(0, -5, 0.6f, 0, 360);
-        break;
-    default:
-        break;
-    }
 }
