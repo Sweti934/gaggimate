@@ -372,6 +372,10 @@ msgstr "App Settings"
 msgid "Appearance"
 msgstr "Appearance"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "Applied after the display restarts (use Save and Restart)."
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
 msgstr "Apply Preset"
@@ -1495,6 +1499,7 @@ msgid "Disable compare mode"
 msgstr "Disable compare mode"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "Disabled"
 
@@ -1512,6 +1517,10 @@ msgstr "Disconnect"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "Dismiss"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "Display Layout"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1748,6 +1757,10 @@ msgstr "Enabled"
 #: src/pages/DashboardSettings/index.jsx
 msgid "Enables compact mode for this panel"
 msgstr "Enables compact mode for this panel"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
 
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
@@ -2037,6 +2050,10 @@ msgstr "Finished Color"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "Firmware {version} – not all features may be available."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "Firmware Upload Token"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -4123,6 +4140,10 @@ msgstr "Pumped Water Stop"
 msgid "Pumped-water target"
 msgstr "Pumped-water target"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "Query clause {clauseNumber}: {valueError}"
@@ -5325,6 +5346,10 @@ msgstr "Stick last panel to bottom"
 #: src/app/notifications.js
 msgid "Still in steam mode"
 msgstr "Still in steam mode"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "Stock"
 
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"

@@ -23,6 +23,7 @@ class SdlDriver : public Driver {
     void pumpAndRender(); // poll SDL events + present the LVGL framebuffer
     bool shouldQuit() const;
     void screenshot(const char *path); // writes a BMP of the current frame
+    static void setPointer(int x, int y, bool pressed); // scripted touch input (`--script`)
 
   private:
     static SdlDriver *instance;

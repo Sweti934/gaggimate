@@ -273,6 +273,23 @@ export function GeneralTab({
                 <option value={1}>{t`Light Theme`}</option>
               </select>
             </SettingsFormField>
+            <SettingsFormField
+              label={t`Display Layout`}
+              htmlFor='displayLayout'
+              helpText={t`Applied after the display restarts (use Save and Restart).`}
+              noMargin
+            >
+              <select
+                id='displayLayout'
+                name='displayLayout'
+                className='select select-bordered w-full'
+                value={formData.displayLayout ?? 0}
+                onChange={onChange('displayLayout')}
+              >
+                <option value={0}>{t`Stock`}</option>
+                <option value={1}>{t`Pure Adaptive`}</option>
+              </select>
+            </SettingsFormField>
             {pressureAvailable.value && (
               <SettingsFormField
                 label={t`Brew Status Display`}
@@ -450,6 +467,23 @@ export function GeneralTab({
               placeholder={t`Hostname`}
               value={formData.mdnsName}
               onChange={onChange('mdnsName')}
+            />
+          </SettingsFormField>
+          <SettingsFormField
+            label={t`Firmware Upload Token`}
+            htmlFor='otaUploadToken'
+            helpText={t`Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable.`}
+            noMargin
+          >
+            <input
+              id='otaUploadToken'
+              name='otaUploadToken'
+              type='password'
+              autoComplete='new-password'
+              className='input input-bordered w-full'
+              placeholder={t`Disabled`}
+              value={formData.otaUploadToken ?? ''}
+              onChange={onChange('otaUploadToken')}
             />
           </SettingsFormField>
           <SettingsFormField label={t`Time Zone`} htmlFor='timezone' noMargin>

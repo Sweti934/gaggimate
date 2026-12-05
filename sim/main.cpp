@@ -5,24 +5,77 @@
 #include "ESPAsyncWebServer.h"
 #include "SdlDriver.h"
 #include <Arduino.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <display/core/Controller.h>
 #include <display/plugins/ShotHistoryPlugin.h>
-#include <display/ui/default/DefaultUI.h>
+#include <display/ui/IDisplayUI.h>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
 
 // The generated UI event handlers reference this global (see main.h on device).
 Controller controller;
 
+// `--script <file>`: timed input for UI captures. One step per line, times in ms after start:
+//   <ms> tap <x> <y> | <ms> hold <x> <y> <duration> | <ms> swipe <x1> <y1> <x2> <y2>
+//   <ms> scale <grams|-1> | <ms> shot <file.bmp> | <ms> quit
+struct ScriptStep {
+    unsigned long at;
+    std::string cmd;
+    std::vector<std::string> args;
+};
+
+static std::vector<ScriptStep> loadScript(const char *path) {
+    std::vector<ScriptStep> steps;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream words(line);
+        ScriptStep step{};
+        if (!(words >> step.at >> step.cmd) || step.cmd[0] == '#')
+            continue;
+        std::string arg;
+        while (words >> arg)
+            step.args.push_back(arg);
+        const auto num = [&](size_t i) { return i < step.args.size() ? std::stoi(step.args[i]) : 0; };
+        if (step.cmd == "tap" || step.cmd == "hold") {
+            const unsigned long duration = step.cmd == "tap" ? 80 : static_cast<unsigned long>(num(2));
+            steps.push_back({step.at, "down", {step.args[0], step.args[1]}});
+            steps.push_back({step.at + duration, "up", {step.args[0], step.args[1]}});
+        } else if (step.cmd == "swipe") {
+            const int x1 = num(0), y1 = num(1), x2 = num(2), y2 = num(3);
+            for (int i = 0; i <= 8; i++) {
+                const int x = x1 + (x2 - x1) * i / 8, y = y1 + (y2 - y1) * i / 8;
+                steps.push_back({step.at + i * 25, i == 0 ? "down" : "move", {std::to_string(x), std::to_string(y)}});
+            }
+            steps.push_back({step.at + 9 * 25, "up", {std::to_string(x2), std::to_string(y2)}});
+        } else {
+            steps.push_back(step);
+        }
+    }
+    std::stable_sort(steps.begin(), steps.end(), [](const ScriptStep &a, const ScriptStep &b) { return a.at < b.at; });
+    return steps;
+}
+
 int main(int argc, char **argv) {
     // Optional: `--screenshot <path> [delayMs]` renders for a bit, saves a BMP, exits.
     const char *shotPath = nullptr;
+    std::vector<ScriptStep> script;
     unsigned long shotDelayMs = 4000;
     bool apMode = false; // `--ap`: no Wi-Fi credentials, so setupWifi() falls back to the access point
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--ap") == 0)
             apMode = true;
+        // `--layout stock|pure`: persist the display layout before the UI is built
+        if (strcmp(argv[i], "--layout") == 0 && i + 1 < argc)
+            controller.getSettings().setDisplayLayout(strcmp(argv[++i], "pure") == 0 ? DISPLAY_LAYOUT_PURE_ADAPTIVE
+                                                                                     : DISPLAY_LAYOUT_STOCK);
+        if (strcmp(argv[i], "--script") == 0 && i + 1 < argc)
+            script = loadScript(argv[++i]);
         if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             shotPath = argv[++i];
             if (i + 1 < argc)
@@ -48,9 +101,10 @@ int main(int argc, char **argv) {
     }
 
     SdlDriver *drv = SdlDriver::getInstance();
-    DefaultUI *ui = controller.getUI();
+    IDisplayUI *ui = controller.getUI();
     const unsigned long start = millis();
     bool shotTaken = false;
+    size_t scriptIndex = 0;
 
     while (!drv->shouldQuit()) {
         controller.loop();      // connection lifecycle, comms pump, plugins
@@ -104,6 +158,21 @@ int main(int argc, char **argv) {
         }
 
         drv->pumpAndRender();
+
+        bool quit = false;
+        while (scriptIndex < script.size() && millis() - start >= script[scriptIndex].at) {
+            const ScriptStep &step = script[scriptIndex++];
+            if (step.cmd == "down" || step.cmd == "move" || step.cmd == "up")
+                SdlDriver::setPointer(std::stoi(step.args[0]), std::stoi(step.args[1]), step.cmd != "up");
+            else if (step.cmd == "scale")
+                g_simScaleTarget = std::stof(step.args[0]);
+            else if (step.cmd == "shot")
+                drv->screenshot(step.args[0].c_str());
+            else if (step.cmd == "quit")
+                quit = true;
+        }
+        if (quit)
+            break;
 
         if (shotPath && !shotTaken && millis() - start >= shotDelayMs) {
             drv->screenshot(shotPath);

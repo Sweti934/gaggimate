@@ -92,6 +92,12 @@ void SdlDriver::init() {
     lv_indev_drv_register(&indev_drv);
 }
 
+void SdlDriver::setPointer(int x, int y, bool pressed) {
+    s_mouseX = x;
+    s_mouseY = y;
+    s_mousePressed = pressed;
+}
+
 void SdlDriver::pumpAndRender() {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {

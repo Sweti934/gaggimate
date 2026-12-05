@@ -66,6 +66,14 @@ class WebUIPlugin : public Plugin {
     void handleProfileImage(AsyncWebServerRequest *request);
     void handleProfileImageBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
 
+#ifndef GAGGIMATE_SIM
+    // Local firmware upload: POST /api/firmware, raw .bin body, X-OTA-Token header (empty setting = disabled)
+    void handleLocalOtaRequest(AsyncWebServerRequest *request);
+    void handleLocalOtaBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total);
+    void releaseLocalOta();
+    bool isMachineBusy() const;
+#endif
+
     GitHubOTA *ota = nullptr;
     AsyncWebServer server;
     WebSocketHandler wsHandler;
@@ -87,6 +95,12 @@ class WebUIPlugin : public Plugin {
     AsyncWebServerRequest *imageUploadRequest = nullptr;
     File imageUploadFile;
     String imageUploadError;
+
+    // Body chunks and the final handler run on the async_tcp task; only loop() restarts the device.
+    AsyncWebServerRequest *localOtaRequest = nullptr; // the one upload allowed to write
+    bool localOtaStarted = false;                     // ota:update:start sent, end still owed
+    bool restartPending = false;
+    unsigned long restartRequestedAt = 0;
 };
 
 #endif // WEBUIPLUGIN_H

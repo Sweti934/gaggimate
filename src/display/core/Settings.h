@@ -25,6 +25,7 @@ constexpr char PREFERENCES_KEY[] = "controller";
 // Per-warning severity: hidden, shown as a warning, or shown as an error that needs confirmation before brewing.
 enum WarningLevel { WARNING_LEVEL_IGNORE = 0, WARNING_LEVEL_WARN = 1, WARNING_LEVEL_ERROR = 2 };
 enum StatusDisplayMode { STATUS_DISPLAY_PROGRESS = 0, STATUS_DISPLAY_CHART = 1 };
+enum DisplayLayout { DISPLAY_LAYOUT_STOCK = 0, DISPLAY_LAYOUT_PURE_ADAPTIVE = 1 };
 
 struct AutoWakeupSchedule {
     String time;    // HH:MM format
@@ -245,6 +246,8 @@ class Settings {
     bool isHomekit() const { return homekit.get(); }
     bool isVolumetricTarget() const { return volumetricTarget.get(); }
     String getOTAChannel() const { return otaChannel.get(); }
+    String getOTAUploadToken() const { return otaUploadToken.get(); }
+    void setOTAUploadToken(const String &token) { otaUploadToken.set(token); }
     String getSavedScale() const { return savedScale.get(); }
     String getSavedScaleName() const { return savedScaleName.get(); }
     int getDefaultSteamMode() const { return defaultSteamMode.get(); }
@@ -343,6 +346,10 @@ class Settings {
     int getThemeMode() const { return themeMode.get(); }
     int getStatusDisplayMode() const { return statusDisplayMode.get(); } // STATUS_DISPLAY_*
     int getHistoryIndex() const { return historyIndex.get(); }
+    int getDisplayLayout() const { // 0 = Stock, 1 = Pure Adaptive; anything else falls back to Stock
+        const int layout = displayLayout.get();
+        return layout == DISPLAY_LAYOUT_PURE_ADAPTIVE ? layout : DISPLAY_LAYOUT_STOCK;
+    }
 
     [[deprecated]]
     int getSunriseR() const {
@@ -463,6 +470,7 @@ class Settings {
     void setThemeMode(int theme_mode);
     void setStatusDisplayMode(int status_display_mode);
     void setHistoryIndex(int history_index);
+    void setDisplayLayout(int layout); // 0 = Stock, 1 = Pure Adaptive
     [[deprecated]]
     void setSunriseR(int sunrise_r);
     [[deprecated]]
@@ -582,6 +590,7 @@ class Settings {
     Property<String> timezone{registry, "tz", DEFAULT_TIMEZONE};
     Property<bool> clock24hFormat{registry, "clk_24h", true};
     Property<String> otaChannel{registry, "oc", DEFAULT_OTA_CHANNEL};
+    Property<String> otaUploadToken{registry, "ota_token", ""}; // empty = disabled
     Property<std::vector<String>> favoritedProfiles{registry, "fp", {}};
     Property<std::vector<String>> profileOrder{registry, "po", {}}; // persisted profile ordering
     Property<int> defaultSteamMode{registry, "steam_mode", 1};      // 0 = Off, 1 = On, 2 = Last
@@ -603,6 +612,7 @@ class Settings {
     Property<int> wifiApTimeout{registry, "wifi_apt", DEFAULT_WIFI_AP_TIMEOUT_MS};
     Property<int> themeMode{registry, "theme", 0};
     Property<int> statusDisplayMode{registry, "sdm", STATUS_DISPLAY_PROGRESS};
+    Property<int> displayLayout{registry, "disp_layout", 0}; // 0 = Stock, 1 = Pure Adaptive
 
     // Warning levels (WarningLevel)
     Property<int> warnWaterLevel{registry, "wl_water", WARNING_LEVEL_WARN};

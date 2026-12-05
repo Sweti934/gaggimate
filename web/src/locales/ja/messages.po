@@ -372,6 +372,10 @@ msgstr "アプリ設定"
 msgid "Appearance"
 msgstr "外観"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "ディスプレイの再起動後に適用されます（保存して再起動）。"
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
 msgstr "プリセットを適用"
@@ -1495,6 +1499,7 @@ msgid "Disable compare mode"
 msgstr "比較モードを無効にする"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "無効"
 
@@ -1512,6 +1517,10 @@ msgstr "切断"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "閉じる"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "ディスプレイレイアウト"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1748,6 +1757,10 @@ msgstr "有効"
 #: src/pages/DashboardSettings/index.jsx
 msgid "Enables compact mode for this panel"
 msgstr "このパネルのコンパクトモードを有効にします"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "ネットワーク経由でファームウェアをアップロードできます（ヘッダー X-OTA-Token 付きの POST /api/firmware）。空欄で無効になります。"
 
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
@@ -2037,6 +2050,10 @@ msgstr "完了時の色"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "ファームウェア {version} – 一部の機能は利用できない場合があります。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "ファームウェアアップロード用トークン"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -4123,6 +4140,10 @@ msgstr "送水量で停止"
 msgid "Pumped-water target"
 msgstr "送水量の目標"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "クエリ条件 {clauseNumber}: {valueError}"
@@ -5325,6 +5346,10 @@ msgstr "最後のパネルを下に固定"
 #: src/app/notifications.js
 msgid "Still in steam mode"
 msgstr "まだスチームモードです"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "標準"
 
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"

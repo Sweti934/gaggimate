@@ -380,6 +380,10 @@ msgstr "Configurações do app"
 msgid "Appearance"
 msgstr "Aparência"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "Aplicado após reiniciar a tela (use Salvar e reiniciar)."
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
 msgstr "Aplicar predefinição"
@@ -1503,6 +1507,7 @@ msgid "Disable compare mode"
 msgstr "Desativar modo de comparação"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "Desativado"
 
@@ -1520,6 +1525,10 @@ msgstr "Desconectar"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "Dispensar"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "Layout da tela"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1756,6 +1765,10 @@ msgstr "Ativado"
 #: src/pages/DashboardSettings/index.jsx
 msgid "Enables compact mode for this panel"
 msgstr "Ativa o modo compacto para este painel"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "Permite enviar firmware pela rede (POST /api/firmware com o cabeçalho X-OTA-Token). Deixe vazio para desativar."
 
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
@@ -2045,6 +2058,10 @@ msgstr "Cor de finalizado"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "Firmware {version} – alguns recursos podem não estar disponíveis."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "Token de envio de firmware"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -4131,6 +4148,10 @@ msgstr "Parada por água bombeada"
 msgid "Pumped-water target"
 msgstr "Alvo de água bombeada"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "Cláusula de consulta {clauseNumber}: {valueError}"
@@ -5333,6 +5354,10 @@ msgstr "Fixar o último painel na base"
 #: src/app/notifications.js
 msgid "Still in steam mode"
 msgstr "Ainda em modo vapor"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "Padrão"
 
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"
