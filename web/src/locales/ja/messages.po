@@ -355,6 +355,14 @@ msgstr "ショットを分析中 {progressCurrent} / {progressTotal}..."
 msgid "Analyzing..."
 msgstr "分析中..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated"
+msgstr "アニメーション"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated adds subtle moving accents while a mode runs."
+msgstr "アニメーションでは、モードの実行中に控えめな動きのアクセントを表示します。"
+
 #: src/pages/ShotAnalyzer/services/ReplayVideoExportService.js
 msgid "Animation frames are not supported in this environment."
 msgstr "この環境ではアニメーションフレームはサポートされていません。"
@@ -2613,6 +2621,10 @@ msgstr "選択中のプロファイルを維持"
 msgid "Keep this window focused while the replay is being recorded."
 msgstr "リプレイの録画中はこのウィンドウを前面に表示したままにしてください。"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Kinetic Accent background"
+msgstr "Kinetic Accent の背景"
+
 #: src/app/MachineSetup.jsx
 msgid "Kitchen"
 msgstr "キッチン"
@@ -4156,6 +4168,10 @@ msgstr "送水量の目標"
 msgid "Pure Adaptive"
 msgstr "Pure Adaptive"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive · Kinetic Accent"
+msgstr "Pure Adaptive · Kinetic Accent"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "クエリ条件 {clauseNumber}: {valueError}"
@@ -5281,6 +5297,10 @@ msgstr "起動時のモード"
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Startup Profile"
 msgstr "起動時のプロファイル"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Static"
+msgstr "静止"
 
 #: src/components/Navigation.jsx
 #: src/pages/ProfileList/index.jsx

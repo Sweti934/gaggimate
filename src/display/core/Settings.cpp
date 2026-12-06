@@ -387,9 +387,11 @@ void Settings::setPureAdaptiveHalo(int halo) {
 void Settings::setPureAdaptiveReducedMotion(bool reduced) { paReducedMotion.set(reduced); }
 
 void Settings::setDisplayLayout(int layout) {
-    if (layout == DISPLAY_LAYOUT_STOCK || layout == DISPLAY_LAYOUT_PURE_ADAPTIVE)
+    if (layout == DISPLAY_LAYOUT_STOCK || layout == DISPLAY_LAYOUT_PURE_ADAPTIVE || layout == DISPLAY_LAYOUT_KINETIC_ACCENT)
         displayLayout.set(layout);
 }
+
+void Settings::setKineticAnimated(bool animated) { kineticAnimated.set(animated); }
 
 void Settings::setSunriseR(int sunrise_r) { sunriseR = sunrise_r; }
 

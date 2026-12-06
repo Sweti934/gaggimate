@@ -77,8 +77,9 @@ void Controller::setup() {
     pluginManager = new PluginManager();
     warnings.setup(this);
 #ifndef GAGGIMATE_HEADLESS
-    if (settings.getDisplayLayout() == DISPLAY_LAYOUT_PURE_ADAPTIVE) {
-        ui = new PureAdaptiveUI(this, driver, pluginManager);
+    if (settings.getDisplayLayout() == DISPLAY_LAYOUT_PURE_ADAPTIVE ||
+        settings.getDisplayLayout() == DISPLAY_LAYOUT_KINETIC_ACCENT) {
+        ui = new PureAdaptiveUI(this, driver, pluginManager, settings.getDisplayLayout() == DISPLAY_LAYOUT_KINETIC_ACCENT);
     } else {
         ui = new DefaultUI(this, driver, pluginManager);
     }

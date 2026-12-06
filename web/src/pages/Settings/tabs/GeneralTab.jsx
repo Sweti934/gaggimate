@@ -288,9 +288,29 @@ export function GeneralTab({
               >
                 <option value={0}>{t`Stock`}</option>
                 <option value={1}>{t`Pure Adaptive`}</option>
+                <option value={2}>{t`Pure Adaptive · Kinetic Accent`}</option>
               </select>
             </SettingsFormField>
-            {Number(formData.displayLayout) === 1 && (
+            {Number(formData.displayLayout) === 2 && (
+              <SettingsFormField
+                label={t`Kinetic Accent background`}
+                htmlFor='kineticAnimated'
+                helpText={t`Animated adds subtle moving accents while a mode runs.`}
+                noMargin
+              >
+                <select
+                  id='kineticAnimated'
+                  name='kineticAnimated'
+                  className='select select-bordered w-full'
+                  value={['true', '1'].includes(String(formData.kineticAnimated)) ? 1 : 0}
+                  onChange={onChange('kineticAnimated')}
+                >
+                  <option value={0}>{t`Static`}</option>
+                  <option value={1}>{t`Animated`}</option>
+                </select>
+              </SettingsFormField>
+            )}
+            {Number(formData.displayLayout) >= 1 && (
               <SettingsFormField
                 label={t`Halo`}
                 htmlFor='pureAdaptiveHalo'
@@ -310,7 +330,7 @@ export function GeneralTab({
                 </select>
               </SettingsFormField>
             )}
-            {Number(formData.displayLayout) === 1 && (
+            {Number(formData.displayLayout) >= 1 && (
               <ToggleField
                 label={t`Reduce motion`}
                 htmlFor='pureAdaptiveReducedMotion'

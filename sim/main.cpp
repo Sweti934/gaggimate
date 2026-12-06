@@ -70,10 +70,16 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--ap") == 0)
             apMode = true;
-        // `--layout stock|pure`: persist the display layout before the UI is built
-        if (strcmp(argv[i], "--layout") == 0 && i + 1 < argc)
-            controller.getSettings().setDisplayLayout(strcmp(argv[++i], "pure") == 0 ? DISPLAY_LAYOUT_PURE_ADAPTIVE
-                                                                                     : DISPLAY_LAYOUT_STOCK);
+        // `--layout stock|pure|kinetic`: persist the display layout before the UI is built
+        if (strcmp(argv[i], "--layout") == 0 && i + 1 < argc) {
+            const char *layout = argv[++i];
+            controller.getSettings().setDisplayLayout(strcmp(layout, "pure") == 0      ? DISPLAY_LAYOUT_PURE_ADAPTIVE
+                                                      : strcmp(layout, "kinetic") == 0 ? DISPLAY_LAYOUT_KINETIC_ACCENT
+                                                                                       : DISPLAY_LAYOUT_STOCK);
+        }
+        // `--kinetic-motion static|animated`
+        if (strcmp(argv[i], "--kinetic-motion") == 0 && i + 1 < argc)
+            controller.getSettings().setKineticAnimated(strcmp(argv[++i], "animated") == 0);
         if (strcmp(argv[i], "--script") == 0 && i + 1 < argc)
             script = loadScript(argv[++i]);
         if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {

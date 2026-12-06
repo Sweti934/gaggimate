@@ -1,6 +1,7 @@
 #ifndef IDISPLAYUI_H
 #define IDISPLAYUI_H
 
+#include <Arduino.h>
 #include <display/ui/default/eez/screens.h>
 
 enum class BrewScreenState { Brew, Settings };
@@ -35,6 +36,8 @@ class IDisplayUI {
     virtual void markProfileClean() {}
     virtual void onTouchFlushStart() {}
     virtual void onVolumetricDelete() {}
+    // Rendering diagnostics as a JSON object (GET /api/display/stats); layouts without measurements report {}.
+    virtual String diagnosticsJson() const { return "{}"; }
 };
 
 #endif // IDISPLAYUI_H

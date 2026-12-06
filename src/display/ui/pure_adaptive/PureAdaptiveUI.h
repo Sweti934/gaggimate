@@ -29,7 +29,9 @@ struct PaHaloStyle {
 
 class PureAdaptiveUI : public IDisplayUI {
   public:
-    PureAdaptiveUI(Controller *controller, Driver *driver, PluginManager *pluginManager);
+    // kinetic: the Pure Adaptive 5.0 "Kinetic Accent" theme. Same pages, behaviour and controls; only the visual layer
+    // differs (artwork backgrounds, richer palette and halo, optional decorative motion).
+    PureAdaptiveUI(Controller *controller, Driver *driver, PluginManager *pluginManager, bool kinetic = false);
 
     void init() override;
     void loop() override;
@@ -42,6 +44,7 @@ class PureAdaptiveUI : public IDisplayUI {
     void markProfileDirty() override { profileDirty = true; }
     void markProfileClean() override { profileDirty = false; }
     void onTouchFlushStart() override { touchFlushHeld = true; }
+    String diagnosticsJson() const override;
 
     enum class Page { Brew, Steam, Water, Flush, Menu, Profiles, QuickSettings, Editor, Info };
     enum class View {
@@ -191,6 +194,15 @@ class PureAdaptiveUI : public IDisplayUI {
     static void haloDrawCb(lv_event_t *e);
     float heatProgress(float current, float target, bool ready, float &baseline, float &baselineTarget);
 
+    // Kinetic Accent layers (all no-ops in Pure Adaptive)
+    int backgroundFor(View v) const;
+    void updateKineticLayers();
+    void setBackground(int id);
+    void stepSprite(unsigned long now);
+    void orderBackLayers();
+    static void bgOpaCb(void *obj, int32_t value);
+    static void monitorCb(lv_disp_drv_t *drv, uint32_t time, uint32_t px);
+
     // Interaction
     void onPrimaryPressed();
     void onPrimaryClicked();
@@ -231,6 +243,19 @@ class PureAdaptiveUI : public IDisplayUI {
     lv_coord_t centerY = 240;
     float scale = 480.0f / 360.0f;
     bool nativeMasks = false; // icon masks are pre-rendered for 480 px panels; other sizes draw the vectors
+    bool kinetic = false;
+    bool kineticAnimated = false;
+
+    // Kinetic Accent: one full-screen background decoded into a single PSRAM buffer, one decorative sprite
+    lv_obj_t *bgImg = nullptr;
+    lv_img_dsc_t bgDsc{};
+    uint8_t *bgPixels = nullptr;
+    int bgShown = -1;
+    bool bgUnavailable = false; // no PSRAM buffer, wrong panel size or a corrupt asset: Kinetic colours on black
+    uint32_t bgDecodes = 0, bgDecodeMs = 0, bgDecodeMaxMs = 0;
+    lv_obj_t *spriteImg = nullptr;
+    int spriteKind = -1;
+    unsigned long spriteStart = 0, lastSpriteTick = 0;
 
     // Set from plugin events (any task)
     std::atomic<bool> rerender{true};
@@ -268,7 +293,7 @@ class PureAdaptiveUI : public IDisplayUI {
     float shotElapsed = 0.0f;
     float shotWeight = -1.0f;
     bool shotWeighed = false;
-    float shotRate = 0.0f;                             // g/s over the last second, for the halo's stop prediction
+    float shotRate = 0.0f; // g/s over the last second, for the halo's stop prediction
     float rateRefWeight = 0.0f;
     unsigned long rateRefMs = 0;
     bool shotAborted = false;

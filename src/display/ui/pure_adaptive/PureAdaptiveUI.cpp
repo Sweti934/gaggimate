@@ -1,5 +1,6 @@
 #include "PureAdaptiveUI.h"
 
+#include "kinetic_assets.h"
 #include "pa_icons.h"
 #include <WiFi.h>
 #include <algorithm>
@@ -12,7 +13,13 @@
 #include <display/core/process/Process.h>
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
+#include <esp_heap_caps.h>
 #include <version.h>
+#ifdef GAGGIMATE_SIM
+#include <zlib.h>
+#else
+#include <esp32s3/rom/miniz.h>
+#endif
 
 LV_FONT_DECLARE(pa_font_12)
 LV_FONT_DECLARE(pa_font_16)
@@ -79,7 +86,18 @@ const Palette PALETTES[] = {
     {c565(0x929298), c565(0xC7C7CC), c565(0x6E6E73), c565(0xF5F5F7), c565(0x1C1C1E)},
     {c565(0xD97C7C), c565(0xE39A9A), c565(0xA86262), c565(0xF2DDDD), c565(0x241717)},
 };
-const Palette &palette(Tone tone) { return PALETTES[static_cast<int>(tone)]; }
+// Kinetic Accent 5.0 (assets/kinetic_accent/design-tokens.json): main = token "strong" (labels, halo), strong = token
+// "accent", hero = token "hero", surface = a dark tint of the accent for capsules and tiles. Neutral and Critical as 4.6.
+const Palette KINETIC_PALETTES[] = {
+    {c565(0xE6B28A), c565(0xB47A57), c565(0x8A5C42), c565(0xF5E5D6), c565(0x2A1B12)},
+    {c565(0xA9D6EA), c565(0x6FA8C9), c565(0x4F7A93), c565(0xE3F3FA), c565(0x122029)},
+    {c565(0xA9DED1), c565(0x76B6A7), c565(0x55867A), c565(0xE0F5EF), c565(0x12231F)},
+    {c565(0xD7C2D8), c565(0xAC9AAA), c565(0x7E7080), c565(0xF0E7F1), c565(0x221C23)},
+    {c565(0x929298), c565(0xC7C7CC), c565(0x6E6E73), c565(0xF5F5F7), c565(0x1C1C1E)},
+    {c565(0xD97C7C), c565(0xE39A9A), c565(0xA86262), c565(0xF2DDDD), c565(0x241717)},
+};
+const Palette *activePalettes = PALETTES; // one UI instance; chosen once in the constructor
+const Palette &palette(Tone tone) { return activePalettes[static_cast<int>(tone)]; }
 
 #define SYM_CHECK "\xEF\x80\x8C"
 #define SYM_PLAY "\xEF\x81\x8B"
@@ -116,10 +134,23 @@ constexpr uint32_t MOTION_TICK_MS = 33;
 // Ring centred on radius 160: layers widest first, composited over black. Pure Adaptive is the quiet 4.7 ring (a thin
 // core in a faint haze); a style with a tip glow adds a soft glow and a brighter cap at the leading end.
 constexpr PaHaloStyle HALO_PURE = {4, {14.0f, 8.0f, 4.0f, 2.2f}, {0.025f, 0.07f, 0.15f, 0.9f}, {0.0f, 0.55f, 1.0f}, 0.0f, 0.0f};
+// Kinetic Accent: a richer glow and a brighter accent, drawn with real alpha over the artwork, plus the tip glow.
+constexpr PaHaloStyle HALO_KINETIC = {4, {16.0f, 9.0f, 5.0f, 3.0f}, {0.06f, 0.12f, 0.24f, 1.0f}, {0.0f, 0.7f, 1.0f}, 7.0f, 0.4f};
 constexpr float HALO_RADIUS = 160.0f;
 constexpr float HALO_BAND = 9.0f;            // half the drawn band incl. tip glow and margin
 constexpr float HALO_FOLLOW_MS = 400.0f;     // time constant of the progress follow
 constexpr uint32_t HALO_BREATH_TICK_MS = 66; // breathing needs no more than ~15 frames per second
+constexpr uint32_t SPRITE_TICK_MS = 83;      // Kinetic decorative motion: ~12 frames per second (MOTION.md)
+constexpr lv_coord_t BG_SIZE = 480;          // the artwork is 480 x 480 RGB565
+
+// Rendering statistics from LVGL's monitor callback (UI task writes, the web task reads a snapshot).
+constexpr int FRAME_RING = 128;
+std::atomic<uint16_t> frameMs[FRAME_RING];
+std::atomic<uint32_t> frameCount{0};
+std::atomic<uint32_t> framePxTotal{0};
+std::atomic<uint32_t> frameMsMax{0};
+std::atomic<uint32_t> refreshesLastSecond{0};
+uint32_t secondStart = 0, refreshesThisSecond = 0;
 
 // ── Fonts with tabular digits ─────────────────────────────────────────────────
 // Inter's digits differ in width; live values must not jitter, so every digit advances like the widest one.
@@ -297,9 +328,13 @@ Wanted wanted;
 // Lifecycle
 // ═════════════════════════════════════════════════════════════════════════════
 
-PureAdaptiveUI::PureAdaptiveUI(Controller *controller, Driver *driver, PluginManager *pluginManager)
-    : controller(controller), panelDriver(driver), pluginManager(pluginManager) {
+PureAdaptiveUI::PureAdaptiveUI(Controller *controller, Driver *driver, PluginManager *pluginManager, bool kinetic)
+    : controller(controller), panelDriver(driver), pluginManager(pluginManager), kinetic(kinetic) {
     instance = this;
+    activePalettes = kinetic ? KINETIC_PALETTES : PALETTES;
+    kineticAnimated = kinetic && controller->getSettings().isKineticAnimated();
+    if (lv_disp_t *disp = lv_disp_get_default())
+        disp->driver->monitor_cb = monitorCb;
     initFonts();
     const lv_coord_t width = lv_disp_get_hor_res(nullptr);
     const lv_coord_t height = lv_disp_get_ver_res(nullptr);
@@ -446,6 +481,7 @@ void PureAdaptiveUI::loop() {
         lastRender = now;
         reducedMotion = controller->getSettings().isPureAdaptiveReducedMotion();
         haloLevel = controller->getSettings().getPureAdaptiveHalo();
+        kineticAnimated = kinetic && controller->getSettings().isKineticAnimated();
         render();
     }
     lv_task_handler();
@@ -597,7 +633,9 @@ lv_obj_t *PureAdaptiveUI::makePage(bool opaque) {
     lv_obj_set_size(page, LV_PCT(100), LV_PCT(100));
     if (opaque) { // overlays slide over the page below and must hide it
         lv_obj_set_style_bg_color(page, C_BG, LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(page, LV_OPA_COVER, LV_PART_MAIN);
+        // Kinetic: a dark scrim over the current artwork instead of plain black (the page below is hidden once the
+        // slide settles, so only the artwork shows through).
+        lv_obj_set_style_bg_opa(page, kinetic ? LV_OPA_80 : LV_OPA_COVER, LV_PART_MAIN);
     }
     lv_obj_add_flag(page, LV_OBJ_FLAG_HIDDEN);
     return page;
@@ -690,13 +728,28 @@ void PureAdaptiveUI::buildUi() {
     lv_obj_add_flag(screen, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_USER_1);
     lv_obj_add_event_cb(screen, gestureCb, LV_EVENT_GESTURE, this);
 
+    // Kinetic Accent: artwork, then the decorative sprite, both behind the halo and every page and never clickable.
+    if (kinetic) {
+        bgImg = lv_img_create(screen);
+        lv_obj_clear_flag(bgImg, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_pos(bgImg, centerX - BG_SIZE / 2, centerY - BG_SIZE / 2);
+        lv_obj_add_flag(bgImg, LV_OBJ_FLAG_HIDDEN);
+        spriteImg = lv_img_create(screen);
+        lv_obj_clear_flag(spriteImg, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(spriteImg, LV_OBJ_FLAG_HIDDEN);
+        // The artwork is made for 480 x 480; other panels keep the Kinetic colours on black.
+        bgUnavailable = !nativeMasks;
+        if (bgUnavailable)
+            ESP_LOGW("PureAdaptiveUI", "Kinetic Accent backgrounds need a 480x480 panel; using the static colours only");
+    }
+
     // The halo sits behind every page and never takes input.
     haloObj = lv_obj_create(screen);
     lv_obj_remove_style_all(haloObj);
     lv_obj_set_size(haloObj, LV_PCT(100), LV_PCT(100));
     lv_obj_add_event_cb(haloObj, haloDrawCb, LV_EVENT_DRAW_MAIN, this);
     haloColor = palette(Tone::Brew).main;
-    haloStyle = &HALO_PURE;
+    haloStyle = kinetic ? &HALO_KINETIC : &HALO_PURE;
 
     buildStdPage();
     buildWaterPage();
@@ -706,6 +759,7 @@ void PureAdaptiveUI::buildUi() {
     buildProfiles();
     buildQuickSettings();
     prepareTree(screen);
+    orderBackLayers();
 
     motionTimer = lv_timer_create(motionTimerCb, MOTION_TICK_MS, this);
 }
@@ -734,7 +788,7 @@ void PureAdaptiveUI::buildStdPage() {
     lv_obj_set_pos(p.divider, X(87), Y(192));
     lv_obj_set_size(p.divider, L(186), 1);
     lv_obj_set_style_bg_color(p.divider, C_DIVIDER, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(p.divider, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(p.divider, kinetic ? LV_OPA_30 : LV_OPA_COVER, LV_PART_MAIN); // Kinetic: tinted in setTone
 
     // Profile row: 14 px name with a quiet chevron, the whole row tappable (66..294 x 196..244)
     p.profile = makeLabel(p.root, font(F20));
@@ -756,7 +810,11 @@ void PureAdaptiveUI::buildStdPage() {
     lv_obj_set_pos(p.stepper, X(91), Y(197));
     lv_obj_set_size(p.stepper, L(178), L(38));
     lv_obj_set_style_radius(p.stepper, L(19), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(p.stepper, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(p.stepper, kinetic ? LV_OPA_80 : LV_OPA_COVER, LV_PART_MAIN);
+    if (kinetic) {
+        lv_obj_set_style_border_width(p.stepper, LV_MAX(L(1.0f), 1), LV_PART_MAIN);
+        lv_obj_set_style_border_opa(p.stepper, LV_OPA_40, LV_PART_MAIN);
+    }
     p.stepperValue = makeLabel(p.root, font(F20));
     placeText(p.stepperValue, 180, 214, 100, LV_TEXT_ALIGN_CENTER);
     p.stepperCaption = makeLabel(p.root, font(F12));
@@ -886,7 +944,7 @@ void PureAdaptiveUI::buildFlushPage() {
 }
 
 void PureAdaptiveUI::buildStandby() {
-    standbyPage = makePage(true);
+    standbyPage = makePage(!kinetic); // Kinetic: the standby artwork shows through
     lv_obj_add_flag(standbyPage, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_USER_1);
     lv_obj_set_user_data(standbyPage, reinterpret_cast<void *>(A_WAKE));
     lv_obj_add_event_cb(standbyPage, eventCb, LV_EVENT_ALL, this);
@@ -925,6 +983,11 @@ void PureAdaptiveUI::buildMenu() {
         const Palette &pal = palette(c.tone);
         lv_obj_t *card = makePill(menuPage, c.x, c.y, 98, 95, 23);
         lv_obj_set_style_bg_color(card, pal.surface, LV_PART_MAIN);
+        if (kinetic) { // mode-tinted tiles with a quiet rim
+            lv_obj_set_style_border_color(card, pal.strong, LV_PART_MAIN);
+            lv_obj_set_style_border_width(card, LV_MAX(L(1.0f), 1), LV_PART_MAIN);
+            lv_obj_set_style_border_opa(card, LV_OPA_50, LV_PART_MAIN);
+        }
         lv_obj_set_user_data(card, reinterpret_cast<void *>(c.action));
         // The SVG is drawn at scale 1.125 from (x+31, y+20): a 36-unit box centred 49 / 38 into the tile.
         if (nativeMasks)
@@ -1293,7 +1356,7 @@ void PureAdaptiveUI::transitionTo(View next) {
         if (from != nullptr && from != standbyPage)
             fade(from, LV_OPA_COVER, LV_OPA_TRANSP, MS_MODE, true);
     }
-    lv_obj_move_background(haloObj);
+    orderBackLayers();
 }
 
 void PureAdaptiveUI::updateStandbyBrightness(bool inStandby) {
@@ -1317,6 +1380,8 @@ void PureAdaptiveUI::render() {
     const Tone nextTone = toneFor(view, editTarget);
     if (nextTone != tone)
         setTone(nextTone);
+    if (kinetic)
+        updateKineticLayers();
 
     switch (view) {
     case View::Standby:
@@ -1424,6 +1489,10 @@ void PureAdaptiveUI::setTone(Tone next) {
     setTextColor(pg.leftLabel, p.main);
     setTextColor(pg.rightLabel, p.main);
     setBgColor(pg.stepper, p.surface);
+    if (kinetic) {
+        lv_obj_set_style_border_color(pg.stepper, p.main, LV_PART_MAIN);
+        setBgColor(pg.divider, p.main);
+    }
     setTextColor(pg.stepperValue, p.strong);
     setTextColor(pg.stepperCaption, p.main);
     setTextColor(lv_obj_get_child(pg.stepperMinus, 0), p.main);
@@ -1633,8 +1702,7 @@ void PureAdaptiveUI::renderShot(bool complete) {
         if (volumetric && weightTarget > 0.0f && weight >= 0.0f) {
             const float predicted = LV_MIN(shotRate * stopLeadS, 8.0f) + shotRate * HALO_FOLLOW_MS / 1000.0f;
             setHalo(Tone::Brew, clamp01((weight + predicted) / weightTarget), false);
-        }
-        else if (!volumetric && timeTarget > 0.0f && trackedShot != 0)
+        } else if (!volumetric && timeTarget > 0.0f && trackedShot != 0)
             setHaloTimed(Tone::Brew, trackedShot, static_cast<unsigned long>(timeTarget * 1000.0f));
         else
             setHalo(Tone::Brew, 1.0f, true);
@@ -2126,6 +2194,17 @@ void PureAdaptiveUI::applyButtonMix(lv_obj_t *button, uint8_t mix) {
     // Alerts and neutral pages keep the warm Brew capsule, as in the reference warning and info screens.
     const Tone t = button == waterAction ? Tone::Water : (tone == Tone::Critical || tone == Tone::Neutral ? Tone::Brew : tone);
     const Palette &p = palette(t);
+    if (kinetic) {
+        // Start: dark mode-tinted capsule, bright rim, light label. Stop: Dark Outline (near-black, rim, accent label).
+        lv_obj_set_style_bg_color(button, lv_color_mix(C_BG, p.surface, mix), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(button, LV_OPA_90, LV_PART_MAIN);
+        lv_obj_set_style_border_color(button, p.main, LV_PART_MAIN);
+        lv_obj_set_style_border_opa(button, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_t *label = lv_obj_get_child(button, 0);
+        if (label != nullptr)
+            lv_obj_set_style_text_color(label, lv_color_mix(p.main, p.hero, mix), LV_PART_MAIN);
+        return;
+    }
     lv_obj_set_style_bg_color(button, lv_color_mix(C_BG, p.strong, mix), LV_PART_MAIN);
     lv_obj_set_style_border_color(button, p.main, LV_PART_MAIN);
     lv_obj_set_style_border_opa(button, mix, LV_PART_MAIN);
@@ -2153,11 +2232,11 @@ void PureAdaptiveUI::flushButtonDrawCb(lv_event_t *e) {
     lv_draw_rect_dsc_t circle;
     lv_draw_rect_dsc_init(&circle);
     circle.radius = LV_RADIUS_CIRCLE;
-    circle.bg_color = lv_color_mix(C_BG, p.strong, mix);
-    circle.bg_opa = scaled(pressed ? LV_OPA_70 : LV_OPA_COVER);
+    circle.bg_color = ui->kinetic ? lv_color_mix(C_BG, p.surface, mix) : lv_color_mix(C_BG, p.strong, mix);
+    circle.bg_opa = scaled(pressed ? LV_OPA_70 : ui->kinetic ? LV_OPA_90 : LV_OPA_COVER);
     circle.border_color = p.main;
     circle.border_width = LV_MAX(ui->L(1.2f), 1);
-    circle.border_opa = scaled(mix);
+    circle.border_opa = scaled(ui->kinetic ? LV_OPA_COVER : mix);
     const lv_area_t disc = {static_cast<lv_coord_t>(cx - r), static_cast<lv_coord_t>(cy - r), static_cast<lv_coord_t>(cx + r),
                             static_cast<lv_coord_t>(cy + r)};
     lv_draw_rect(ctx, &circle, &disc);
@@ -2166,7 +2245,7 @@ void PureAdaptiveUI::flushButtonDrawCb(lv_event_t *e) {
     if (mix < 255) {
         lv_draw_rect_dsc_t tri;
         lv_draw_rect_dsc_init(&tri);
-        tri.bg_color = C_FLUSH_GLYPH;
+        tri.bg_color = ui->kinetic ? p.hero : C_FLUSH_GLYPH;
         tri.bg_opa = scaled(255 - mix);
         lv_point_t pts[3] = {{static_cast<lv_coord_t>(cx + ui->L(-9)), static_cast<lv_coord_t>(cy + ui->L(-18))},
                              {static_cast<lv_coord_t>(cx + ui->L(-9)), static_cast<lv_coord_t>(cy + ui->L(18))},
@@ -2322,14 +2401,20 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
     for (int i = 0; i < style.layers; i++) {
         const float a = LV_MIN(style.opacities[i] * strength, 1.0f);
         covered = covered * (1.0f - a) + a;
-        const lv_color_t color = haloTone(base, covered);
-        if (color.full == 0)
-            continue;
         lv_draw_arc_dsc_t arc;
         lv_draw_arc_dsc_init(&arc);
-        arc.color = color;
+        if (ui->kinetic) { // over artwork: real alpha, each layer on top of the last
+            arc.color = ui->haloColor;
+            arc.opa = static_cast<lv_opa_t>(lroundf(a * 255.0f));
+            if (arc.opa <= LV_OPA_MIN)
+                continue;
+        } else {
+            arc.color = haloTone(base, covered);
+            if (arc.color.full == 0)
+                continue;
+            arc.opa = LV_OPA_COVER;
+        }
         arc.width = LV_MAX(static_cast<lv_coord_t>(lroundf(style.widths[i] * ui->scale)), 1);
-        arc.opa = LV_OPA_COVER;
         arc.rounded = full ? 0 : 1;
         const uint16_t radius = static_cast<uint16_t>(lroundf(r + arc.width / 2.0f));
         lv_draw_arc(ctx, &arc, &center, radius, full ? 0 : start, full ? 360 : end);
@@ -2352,9 +2437,14 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
         for (float radiusRef : radii) {
             const float a = LV_MIN(style.tipOpacity / 2.4f * strength, 1.0f);
             alpha = alpha * (1.0f - a) + a;
-            glow.bg_color = haloTone(base, alpha);
-            if (glow.bg_color.full == 0)
-                continue;
+            if (ui->kinetic) {
+                glow.bg_color = ui->haloColor;
+                glow.bg_opa = static_cast<lv_opa_t>(lroundf(a * 255.0f));
+            } else {
+                glow.bg_color = haloTone(base, alpha);
+                if (glow.bg_color.full == 0)
+                    continue;
+            }
             const lv_coord_t g = ui->L(radiusRef);
             const lv_area_t area = {static_cast<lv_coord_t>(tx - g), static_cast<lv_coord_t>(ty - g),
                                     static_cast<lv_coord_t>(tx + g), static_cast<lv_coord_t>(ty + g)};
@@ -2364,7 +2454,9 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
     {
         lv_draw_arc_dsc_t line;
         lv_draw_arc_dsc_init(&line);
-        line.color = haloTone(base, LV_MIN(style.opacities[core] * strength, 1.0f));
+        line.color = ui->kinetic ? ui->haloColor : haloTone(base, LV_MIN(style.opacities[core] * strength, 1.0f));
+        line.opa =
+            ui->kinetic ? static_cast<lv_opa_t>(lroundf(LV_MIN(style.opacities[core] * strength, 1.0f) * 255.0f)) : LV_OPA_COVER;
         line.width = LV_MAX(static_cast<lv_coord_t>(lroundf(style.widths[core] * ui->scale)), 1);
         line.rounded = 1;
         const int span = LV_MIN(static_cast<int>(lroundf(360.0f * progress)), 6);
@@ -2393,6 +2485,8 @@ void PureAdaptiveUI::stepMotion() {
     const float dt = LV_MIN(static_cast<float>(now - lastMotionTick), 200.0f);
     lastMotionTick = now;
     bool changed = false;
+    if (spriteKind >= 0)
+        stepSprite(now);
     // Progress: time-based straight from the clock; otherwise a continuous follow towards the latest goal that
     // never restarts when new readings arrive (scale values come in bursts).
     const float before = haloShown;
@@ -3046,4 +3140,272 @@ void PureAdaptiveUI::tare() {
     controller->getClientController()->tareHardwareScale();
     BLEScales.tare();
     tareShownUntil = ::millis() + TARE_FEEDBACK_MS;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Kinetic Accent: artwork background and decorative motion (a visual layer only; never reflects or drives state)
+// ═════════════════════════════════════════════════════════════════════════════
+
+// Back to front: artwork, sprite, halo, then the pages.
+void PureAdaptiveUI::orderBackLayers() {
+    lv_obj_move_background(haloObj);
+    if (spriteImg != nullptr)
+        lv_obj_move_background(spriteImg);
+    if (bgImg != nullptr)
+        lv_obj_move_background(bgImg);
+}
+
+int PureAdaptiveUI::backgroundFor(View v) const {
+    switch (v) {
+    case View::Standby:
+    case View::Welcome:
+    case View::Info:
+    case View::Grind:
+        return PA_BG_STANDBY;
+    case View::Shot:
+    case View::Complete:
+        return PA_BG_BREW_ACTIVE;
+    case View::Steam:
+        return PA_BG_STEAM;
+    case View::Water:
+        return PA_BG_WATER;
+    case View::FlushIdle:
+    case View::FlushRun:
+        return PA_BG_FLUSH;
+    case View::Editor:
+        return editTarget == EditTarget::WaterTemperature ? PA_BG_WATER : PA_BG_BREW_IDLE;
+    case View::System:
+    case View::Confirm:
+        return -1; // faults and confirmations on plain black for contrast
+    case View::Menu:
+    case View::Profiles:
+    case View::QuickSettings:
+        return bgShown; // opaque overlays: keep what is underneath, no decode
+    case View::Brew:
+    default:
+        return PA_BG_BREW_IDLE;
+    }
+}
+
+static bool inflateImage(const PaCompressedImage &img, uint8_t *out) {
+#ifdef GAGGIMATE_SIM
+    uLongf length = img.pixelBytes;
+    return uncompress(out, &length, img.data, img.size) == Z_OK && length == img.pixelBytes;
+#else
+    // ROM inflate straight into the PSRAM buffer; its ~11 KB state only lives for the call.
+    auto *state =
+        static_cast<tinfl_decompressor *>(heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+    if (state == nullptr)
+        state = static_cast<tinfl_decompressor *>(heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_SPIRAM));
+    if (state == nullptr)
+        return false;
+    tinfl_init(state);
+    size_t inBytes = img.size, outBytes = img.pixelBytes;
+    const tinfl_status status = tinfl_decompress(state, img.data, &inBytes, out, out, &outBytes,
+                                                 TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+    heap_caps_free(state);
+    return status == TINFL_STATUS_DONE && outBytes == img.pixelBytes;
+#endif
+}
+
+void PureAdaptiveUI::bgOpaCb(void *obj, int32_t value) {
+    lv_obj_set_style_img_opa(static_cast<lv_obj_t *>(obj), static_cast<lv_opa_t>(value), LV_PART_MAIN);
+}
+
+// Shows one artwork. Only one is ever decoded: the buffer is reused, so a change is a fade from black (or an
+// immediate swap with reduced motion), never a crossfade between two images.
+void PureAdaptiveUI::setBackground(int id) {
+    if (bgImg == nullptr || id == bgShown)
+        return;
+    if (id < 0 || bgUnavailable) {
+        bgShown = id;
+        lv_anim_del(bgImg, bgOpaCb);
+        setVisible(bgImg, false);
+        return;
+    }
+    const PaCompressedImage &img = PA_KINETIC_BACKGROUNDS[id];
+    if (bgPixels == nullptr) {
+        bgPixels = static_cast<uint8_t *>(heap_caps_malloc(img.pixelBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        if (bgPixels == nullptr) {
+            ESP_LOGE("PureAdaptiveUI", "Kinetic Accent: no PSRAM for the %u byte background; using static colours",
+                     static_cast<unsigned>(img.pixelBytes));
+            bgUnavailable = true;
+            setBackground(-1);
+            return;
+        }
+    }
+    const unsigned long started = ::millis();
+    const bool ok = inflateImage(img, bgPixels);
+    const uint32_t took = ::millis() - started;
+    if (!ok) {
+        ESP_LOGE("PureAdaptiveUI", "Kinetic Accent: background %d failed to decode; using static colours", id);
+        bgUnavailable = true;
+        setBackground(-1);
+        return;
+    }
+    bgDecodes++;
+    bgDecodeMs = took;
+    bgDecodeMaxMs = LV_MAX(bgDecodeMaxMs, took);
+    ESP_LOGI("PureAdaptiveUI", "Kinetic Accent: background %d decoded in %u ms", id, static_cast<unsigned>(took));
+    bgDsc.header.always_zero = 0;
+    bgDsc.header.cf = LV_IMG_CF_TRUE_COLOR;
+    bgDsc.header.w = BG_SIZE;
+    bgDsc.header.h = BG_SIZE;
+    bgDsc.data_size = img.pixelBytes;
+    bgDsc.data = bgPixels;
+    lv_img_cache_invalidate_src(&bgDsc);
+    lv_img_set_src(bgImg, &bgDsc);
+    lv_obj_invalidate(bgImg);
+    const bool fadeIn = !reducedMotion;
+    bgShown = id;
+    setVisible(bgImg, true);
+    lv_anim_del(bgImg, bgOpaCb);
+    if (!fadeIn) {
+        lv_obj_set_style_img_opa(bgImg, LV_OPA_COVER, LV_PART_MAIN);
+        return;
+    }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, bgImg);
+    lv_anim_set_exec_cb(&a, bgOpaCb);
+    lv_anim_set_values(&a, LV_OPA_TRANSP, LV_OPA_COVER);
+    lv_anim_set_time(&a, MS_MODE);
+    lv_anim_set_path_cb(&a, easeOutPath);
+    lv_anim_start(&a);
+}
+
+void PureAdaptiveUI::updateKineticLayers() {
+    setBackground(backgroundFor(view));
+
+    // Decorative motion only while a mode actually runs, never idle, standby, dimmed, faulted or with reduced motion.
+    int kind = -1;
+    if (kineticAnimated && !reducedMotion && !bgUnavailable && controller->isActive()) {
+        switch (view) {
+        case View::Shot:
+            kind = 0;
+            break;
+        case View::Steam:
+            kind = 1;
+            break;
+        case View::Water:
+            kind = 2;
+            break;
+        case View::FlushRun:
+            kind = 3;
+            break;
+        default:
+            break;
+        }
+    }
+    if (kind == spriteKind)
+        return;
+    spriteKind = kind;
+    if (kind < 0) {
+        setVisible(spriteImg, false);
+        return;
+    }
+    static const lv_img_dsc_t *const SPRITES[4] = {&pa_kinetic_overlay_brew, &pa_kinetic_overlay_steam, &pa_kinetic_overlay_water,
+                                                   &pa_kinetic_overlay_flush};
+    static const uint32_t *const TINTS[4] = {&pa_kinetic_overlay_brew_tint, &pa_kinetic_overlay_steam_tint,
+                                             &pa_kinetic_overlay_water_tint, &pa_kinetic_overlay_flush_tint};
+    lv_img_set_src(spriteImg, SPRITES[kind]);
+    lv_obj_set_style_img_recolor(spriteImg, c565(*TINTS[kind]), LV_PART_MAIN);
+    lv_obj_set_style_img_recolor_opa(spriteImg, LV_OPA_COVER, LV_PART_MAIN);
+    spriteStart = ::millis();
+    lastSpriteTick = 0;
+    stepSprite(spriteStart);
+    setVisible(spriteImg, true);
+}
+
+// MOTION.md: one small sprite per running mode, moved and faded natively at ~12 fps from the clock (phase survives
+// telemetry ticks). Centres in reference units; offsets in panel pixels.
+void PureAdaptiveUI::stepSprite(unsigned long now) {
+    if (now - lastSpriteTick < SPRITE_TICK_MS && lastSpriteTick != 0)
+        return;
+    lastSpriteTick = now;
+    static const uint32_t PERIOD_MS[4] = {4200, 3200, 2500, 1100};
+    const float p = ((now - spriteStart) % PERIOD_MS[spriteKind]) / static_cast<float>(PERIOD_MS[spriteKind]);
+    const float wave = sinf(2.0f * static_cast<float>(M_PI) * p);
+    const float ends = sinf(static_cast<float>(M_PI) * p); // 0 at both loop ends, hides the jump
+    // Centred behind the primary control of each screen, so the accent glows around it.
+    float cx = 180.0f, cy = 274.0f, dx = 0.0f, dy = 0.0f, opa = 0.0f;
+    switch (spriteKind) {
+    case 0: // Brew active: lower third, under the Stop capsule (the streak would hide behind it), drift +-10 px, 30-65 %
+        cy = 304.0f;
+        dx = 10.0f * wave;
+        opa = 0.30f + 0.35f * (0.5f - 0.5f * cosf(2.0f * static_cast<float>(M_PI) * p));
+        break;
+    case 1: // Steam assist: right of centre and lower, rising 24 px, 20-65 %
+        cx = 208.0f;
+        cy = 262.0f;
+        dy = 12.0f - 24.0f * p;
+        opa = 0.20f + 0.45f * ends;
+        break;
+    case 2: // Water running: lower third, opacity pulse 30-65 % (no scaling: a transformed image costs too much)
+        cy = 276.0f;
+        opa = 0.30f + 0.35f * (0.5f + 0.5f * wave);
+        break;
+    default: // Flush running: around the round button, vertical drift +-8 px, fading at the loop ends
+        cy = 257.0f;
+        dy = -8.0f + 16.0f * p;
+        opa = 0.65f * ends;
+        break;
+    }
+    const lv_img_dsc_t *src = static_cast<const lv_img_dsc_t *>(lv_img_get_src(spriteImg));
+    const lv_coord_t x = X(cx) - src->header.w / 2 + static_cast<lv_coord_t>(lroundf(dx));
+    const lv_coord_t y = Y(cy) - src->header.h / 2 + static_cast<lv_coord_t>(lroundf(dy));
+    if (lv_obj_get_x(spriteImg) != x || lv_obj_get_y(spriteImg) != y)
+        lv_obj_set_pos(spriteImg, x, y);
+    const auto o = static_cast<lv_opa_t>(lroundf(LV_CLAMP(0.0f, opa, 1.0f) * 255.0f));
+    if (lv_obj_get_style_img_opa(spriteImg, LV_PART_MAIN) != o)
+        lv_obj_set_style_img_opa(spriteImg, o, LV_PART_MAIN);
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Diagnostics (GET /api/display/stats)
+// ═════════════════════════════════════════════════════════════════════════════
+
+void PureAdaptiveUI::monitorCb(lv_disp_drv_t *, uint32_t time, uint32_t px) {
+    const uint32_t n = frameCount.fetch_add(1, std::memory_order_relaxed);
+    frameMs[n % FRAME_RING].store(static_cast<uint16_t>(LV_MIN(time, 65535u)), std::memory_order_relaxed);
+    framePxTotal.fetch_add(px, std::memory_order_relaxed);
+    if (time > frameMsMax.load(std::memory_order_relaxed))
+        frameMsMax.store(time, std::memory_order_relaxed);
+    const uint32_t now = ::millis();
+    if (now - secondStart >= 1000) {
+        refreshesLastSecond.store(refreshesThisSecond, std::memory_order_relaxed);
+        refreshesThisSecond = 0;
+        secondStart = now;
+    }
+    refreshesThisSecond++;
+}
+
+String PureAdaptiveUI::diagnosticsJson() const {
+    const uint32_t count = frameCount.load(std::memory_order_relaxed);
+    const int n = static_cast<int>(LV_MIN(count, static_cast<uint32_t>(FRAME_RING)));
+    uint16_t times[FRAME_RING];
+    for (int i = 0; i < n; i++)
+        times[i] = frameMs[i].load(std::memory_order_relaxed);
+    std::sort(times, times + n);
+    const unsigned median = n > 0 ? times[n / 2] : 0;
+    const unsigned p95 = n > 0 ? times[LV_MIN(n - 1, (n * 95) / 100)] : 0;
+    static const char *const BG_NAMES[PA_KINETIC_BACKGROUND_COUNT] = {"standby", "brew-idle", "brew-active",
+                                                                      "steam",   "water",     "flush"};
+    char buf[640];
+    snprintf(buf, sizeof(buf),
+             "{\"layout\":\"%s\",\"motion\":\"%s\",\"background\":\"%s\",\"backgroundUnavailable\":%s,"
+             "\"backgroundBufferBytes\":%u,\"backgroundDecodes\":%u,\"backgroundDecodeMs\":%u,"
+             "\"backgroundDecodeMaxMs\":%u,\"refreshes\":%u,\"refreshMsMedian\":%u,\"refreshMsP95\":%u,"
+             "\"refreshMsMax\":%u,\"refreshesLastSecond\":%u,\"renderedPixels\":%u,\"sample\":%d}",
+             kinetic ? "kinetic_accent" : "pure_adaptive",
+             !kinetic          ? "n/a"
+             : kineticAnimated ? "animated"
+                               : "static",
+             bgShown >= 0 && bgShown < PA_KINETIC_BACKGROUND_COUNT ? BG_NAMES[bgShown] : "none", bgUnavailable ? "true" : "false",
+             bgPixels != nullptr ? BG_SIZE * BG_SIZE * 2u : 0u, static_cast<unsigned>(bgDecodes),
+             static_cast<unsigned>(bgDecodeMs), static_cast<unsigned>(bgDecodeMaxMs), static_cast<unsigned>(count), median, p95,
+             static_cast<unsigned>(frameMsMax.load(std::memory_order_relaxed)),
+             static_cast<unsigned>(refreshesLastSecond.load(std::memory_order_relaxed)),
+             static_cast<unsigned>(framePxTotal.load(std::memory_order_relaxed)), n);
+    return String(buf);
 }

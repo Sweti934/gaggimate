@@ -355,6 +355,14 @@ msgstr "Analyse du shot {progressCurrent} sur {progressTotal}..."
 msgid "Analyzing..."
 msgstr "Analyse..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated"
+msgstr "Animé"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated adds subtle moving accents while a mode runs."
+msgstr "Animé ajoute de subtils accents en mouvement pendant qu'un mode est actif."
+
 #: src/pages/ShotAnalyzer/services/ReplayVideoExportService.js
 msgid "Animation frames are not supported in this environment."
 msgstr "Les images d'animation ne sont pas prises en charge dans cet environnement."
@@ -2613,6 +2621,10 @@ msgstr "Conserver le profil sélectionné"
 msgid "Keep this window focused while the replay is being recorded."
 msgstr "Gardez cette fenêtre au premier plan pendant l'enregistrement de la relecture."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Kinetic Accent background"
+msgstr "Arrière-plan Kinetic Accent"
+
 #: src/app/MachineSetup.jsx
 msgid "Kitchen"
 msgstr "Cuisine"
@@ -4156,6 +4168,10 @@ msgstr "Cible d'eau pompée"
 msgid "Pure Adaptive"
 msgstr "Pure Adaptive"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive · Kinetic Accent"
+msgstr "Pure Adaptive · Kinetic Accent"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "Clause de requête {clauseNumber} : {valueError}"
@@ -5281,6 +5297,10 @@ msgstr "Mode au démarrage"
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Startup Profile"
 msgstr "Profil au démarrage"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Static"
+msgstr "Statique"
 
 #: src/components/Navigation.jsx
 #: src/pages/ProfileList/index.jsx

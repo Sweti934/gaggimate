@@ -193,6 +193,26 @@ void WebUIPlugin::setupServer() {
         serializeJson(doc, *response);
         request->send(response);
     });
+    // Rendering and memory diagnostics for display layout tuning (read-only).
+    server.on("/api/display/stats", HTTP_GET, [this](AsyncWebServerRequest *request) {
+        char heap[384];
+        snprintf(heap, sizeof(heap),
+                 "{\"internalFree\":%u,\"internalLargest\":%u,\"internalMinFree\":%u,\"psramFree\":%u,"
+                 "\"psramLargest\":%u,\"psramMinFree\":%u,\"psramTotal\":%u}",
+                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                 static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+                 static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+                 static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)),
+                 static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)),
+                 static_cast<unsigned>(heap_caps_get_total_size(MALLOC_CAP_SPIRAM)));
+        String body = String("{\"heap\":") + heap;
+#ifndef GAGGIMATE_HEADLESS
+        body += String(",\"ui\":") + (controller->getUI() != nullptr ? controller->getUI()->diagnosticsJson() : String("{}"));
+#endif
+        body += "}";
+        request->send(200, "application/json", body);
+    });
     server.on("/api/scales/list", [this](AsyncWebServerRequest *request) { handleBLEScaleList(request); });
     server.on("/api/scales/connect", [this](AsyncWebServerRequest *request) { handleBLEScaleConnect(request); });
     server.on("/api/scales/scan", [this](AsyncWebServerRequest *request) { handleBLEScaleScan(request); });
@@ -677,6 +697,8 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
                 settings->setPureAdaptiveHalo(request->arg("pureAdaptiveHalo").toInt());
             if (request->hasArg("pureAdaptiveReducedMotion"))
                 settings->setPureAdaptiveReducedMotion(parseBoolArg(request->arg("pureAdaptiveReducedMotion")));
+            if (request->hasArg("kineticAnimated"))
+                settings->setKineticAnimated(parseBoolArg(request->arg("kineticAnimated")));
             if (request->hasArg("otaUploadToken") && request->arg("otaUploadToken") != "---unchanged---")
                 settings->setOTAUploadToken(request->arg("otaUploadToken"));
             if (request->hasArg("albaRefillInterlock"))
@@ -889,6 +911,7 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
     doc["displayLayout"] = settings.getDisplayLayout();
     doc["pureAdaptiveHalo"] = settings.getPureAdaptiveHalo();
     doc["pureAdaptiveReducedMotion"] = settings.isPureAdaptiveReducedMotion();
+    doc["kineticAnimated"] = settings.isKineticAnimated();
     doc["otaUploadToken"] = settings.getOTAUploadToken().isEmpty() ? "" : "---unchanged---";
     doc["albaRefillInterlock"] = settings.getAlbaRefillInterlock();
     doc["sunriseIdle"] = settings.getSunriseIdle();
