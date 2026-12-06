@@ -219,6 +219,7 @@ class PureAdaptiveUI : public IDisplayUI {
     void browseProfile(int delta);
     void commitProfile();
     void tare();
+    void switchDesign();
     bool acceptsInput(lv_obj_t *target) const;
     static void eventCb(lv_event_t *e);
     static void gestureCb(lv_event_t *e);

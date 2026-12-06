@@ -2006,6 +2006,9 @@ void PureAdaptiveUI::renderInfo() {
     wanted.target = wanted.divider = wanted.profile = wanted.home = true;
     setText(pg.profile,
             ("Display " + String(BUILD_GIT_VERSION) + " " MIDDOT " Controller " + controller->getSystemInfo().version).c_str());
+    // Switch between the two Pure Adaptive designs right here (the display restarts into the other one).
+    setText(pg.link, kinetic ? "Design: Kinetic " CHEVRON_R : "Design: Pure " CHEVRON_R);
+    wanted.link = true;
     setAction("Done", false);
     haloOff();
 }
@@ -2764,7 +2767,9 @@ void PureAdaptiveUI::eventCb(lv_event_t *e) {
         }
         break;
     case A_LINK:
-        if (ui->view == View::Confirm) {
+        if (ui->view == View::Info) {
+            ui->switchDesign();
+        } else if (ui->view == View::Confirm) {
             ui->controller->cancelBrewConfirm();
         } else if (ui->view == View::Editor && ui->profileDirty) {
             ui->controller->onProfileSave();
@@ -3359,6 +3364,22 @@ void PureAdaptiveUI::stepSprite(unsigned long now) {
     const auto o = static_cast<lv_opa_t>(lroundf(LV_CLAMP(0.0f, opa, 1.0f) * 255.0f));
     if (lv_obj_get_style_img_opa(spriteImg, LV_PART_MAIN) != o)
         lv_obj_set_style_img_opa(spriteImg, o, LV_PART_MAIN);
+}
+
+// Info page: toggles Pure Adaptive <-> Kinetic Accent. The layout is chosen when the display starts, so the setting
+// is saved and the display restarts, exactly like Save and Restart in the web settings; only while nothing runs.
+void PureAdaptiveUI::switchDesign() {
+    if (controller->isActive() || controller->isWaterValveActive())
+        return;
+    ::Settings &settings = controller->getSettings();
+    settings.setDisplayLayout(kinetic ? DISPLAY_LAYOUT_PURE_ADAPTIVE : DISPLAY_LAYOUT_KINETIC_ACCENT);
+    settings.save(true);
+    setStatus(kinetic ? "Switching to Pure Adaptive" ELLIPSIS : "Switching to Kinetic Accent" ELLIPSIS,
+              palette(Tone::Neutral).main);
+    setVisible(pg.link, false);
+    lv_refr_now(nullptr);
+    delay(300);
+    ESP.restart();
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
