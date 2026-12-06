@@ -119,6 +119,7 @@ class PureAdaptiveUI : public IDisplayUI {
     lv_obj_t *makeIcon(lv_obj_t *parent, const void *icon, float cx, float cy, float size);
     lv_obj_t *makeMaskIcon(lv_obj_t *parent, const lv_img_dsc_t *mask, lv_color_t color, lv_coord_t cx, lv_coord_t cy);
     void placeText(lv_obj_t *label, float x, float baseline, float width, lv_text_align_t align);
+    void placeLive(lv_obj_t *label, float x, float baseline);
 
     // Coordinates: the design reference is a 360 px circle; scale to the panel and centre it.
     lv_coord_t X(float x) const;
@@ -176,6 +177,7 @@ class PureAdaptiveUI : public IDisplayUI {
     void haloOff();
     void pulseHalo();
     void invalidateHalo();
+    void invalidateHaloRange(float from, float to);
     static void haloDrawCb(lv_event_t *e);
     float heatProgress(float current, float target, bool ready, float &baseline, float &baselineTarget);
 
@@ -281,9 +283,9 @@ class PureAdaptiveUI : public IDisplayUI {
     lv_color_t haloColor;
     bool haloOn = false;
     bool haloBreathing = false;
-    float haloShown = 0.0f, haloFrom = 0.0f, haloGoal = 0.0f;
-    unsigned long haloMoveStart = 0;
+    float haloShown = 0.0f, haloGoal = 0.0f;
     unsigned long haloTimedStart = 0, haloTimedDuration = 0; // time-based fill, computed on every motion tick
+    unsigned long lastMotionTick = 0, lastBreathTick = 0;
     float haloLevelShown = 0.0f, haloLevelFrom = 0.0f, haloLevelGoal = 0.0f;
     unsigned long haloFadeStart = 0;
     unsigned long pulseStart = 0;

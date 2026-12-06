@@ -105,7 +105,6 @@ constexpr uint32_t MS_PROFILES = 240;
 constexpr uint32_t MS_MODE = 300;
 constexpr uint32_t MS_WAKE = 350;
 constexpr uint32_t MS_BUTTON = 220;
-constexpr uint32_t MS_HALO_PROGRESS = 350;
 constexpr uint32_t MS_HALO_FADE = 400;
 constexpr uint32_t MS_STEAM_BREATHE = 3200;
 constexpr uint32_t MS_WATER_WAVE = 2500;
@@ -114,10 +113,17 @@ constexpr uint32_t MS_COMPLETION = 1400;
 constexpr uint32_t MOTION_TICK_MS = 33;
 
 // Dynamic Halo (design-tokens.json halo)
+// Ring centred on radius 160: soft glow, inner glow and a solid core, widest first. Opacities per level (Subtle,
+// Expressive); Off draws nothing. The leading end carries a small glow and a brighter cap while the ring fills.
 constexpr float HALO_RADIUS = 160.0f;
-constexpr float HALO_WIDTHS[4] = {14.0f, 8.0f, 4.0f, 2.2f};
-constexpr float HALO_OPACITIES[4] = {0.025f, 0.07f, 0.15f, 0.9f};
-constexpr float HALO_LEVELS[3] = {0.0f, 0.55f, 1.0f}; // Off, Subtle, Expressive
+constexpr int HALO_LAYERS = 3;
+constexpr float HALO_WIDTHS[HALO_LAYERS] = {12.0f, 6.5f, 3.6f};
+constexpr float HALO_OPACITIES[3][HALO_LAYERS] = {{0.0f, 0.0f, 0.0f}, {0.05f, 0.14f, 0.85f}, {0.09f, 0.24f, 1.0f}};
+constexpr float HALO_TIP_GLOW = 7.0f; // radius, reference units
+constexpr float HALO_TIP_OPACITY[3] = {0.0f, 0.22f, 0.35f};
+constexpr float HALO_BAND = 9.0f;            // half the drawn band incl. tip glow and margin
+constexpr float HALO_FOLLOW_MS = 400.0f;     // time constant of the progress follow
+constexpr uint32_t HALO_BREATH_TICK_MS = 66; // breathing needs no more than ~15 frames per second
 
 // ── Fonts with tabular digits ─────────────────────────────────────────────────
 // Inter's digits differ in width; live values must not jitter, so every digit advances like the widest one.
@@ -566,6 +572,14 @@ void PureAdaptiveUI::placeText(lv_obj_t *label, float x, float baseline, float w
     lv_obj_set_pos(label, left, Y(baseline) - ascent);
 }
 
+// Live numbers: sized to their text and centred on the reference x, so a changing value redraws only its digits
+// rather than a fixed-width box (the shot timer changes ten times a second).
+void PureAdaptiveUI::placeLive(lv_obj_t *label, float x, float baseline) {
+    const lv_font_t *f = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+    lv_obj_set_width(label, LV_SIZE_CONTENT);
+    lv_obj_align(label, LV_ALIGN_TOP_MID, X(x) - centerX, Y(baseline) - (f->line_height - f->base_line));
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // Building
 // ═════════════════════════════════════════════════════════════════════════════
@@ -700,7 +714,7 @@ void PureAdaptiveUI::buildStdPage() {
     p.hero = makeLabel(p.root, font(F96));
     lv_label_set_long_mode(p.hero, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_letter_space(p.hero, -L(4), LV_PART_MAIN);
-    placeText(p.hero, 180, 153, 340, LV_TEXT_ALIGN_CENTER);
+    placeLive(p.hero, 180, 153);
 
     p.target = makeLabel(p.root, font(F20));
     placeText(p.target, 180, 177, 270, LV_TEXT_ALIGN_CENTER);
@@ -802,7 +816,7 @@ void PureAdaptiveUI::buildWaterPage() {
     lv_label_set_long_mode(waterHero, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_letter_space(waterHero, -L(2), LV_PART_MAIN);
     lv_obj_set_style_text_color(waterHero, w.hero, LV_PART_MAIN);
-    placeText(waterHero, 180, 208, 300, LV_TEXT_ALIGN_CENTER);
+    placeLive(waterHero, 180, 208);
     waterSub = makeLabel(waterPage, font(F18));
     lv_obj_set_style_text_color(waterSub, w.main, LV_PART_MAIN);
     placeText(waterSub, 180, 231, 260, LV_TEXT_ALIGN_CENTER);
@@ -842,7 +856,7 @@ void PureAdaptiveUI::buildFlushPage() {
     lv_label_set_long_mode(flushHero, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_letter_space(flushHero, -L(1.5f), LV_PART_MAIN);
     lv_obj_set_style_text_color(flushHero, f.hero, LV_PART_MAIN);
-    placeText(flushHero, 180, 173, 300, LV_TEXT_ALIGN_CENTER);
+    placeLive(flushHero, 180, 173);
     flushSub = makeLabel(flushPage, font(F18));
     lv_obj_set_style_text_color(flushSub, f.main, LV_PART_MAIN);
     placeText(flushSub, 180, 197, 260, LV_TEXT_ALIGN_CENTER);
@@ -2164,39 +2178,41 @@ void PureAdaptiveUI::flushButtonDrawCb(lv_event_t *e) {
 
 // Time-based progress follows the clock on every motion tick, so it runs smoothly and ends with the process.
 void PureAdaptiveUI::setHaloTimed(Tone t, unsigned long startMs, unsigned long durationMs) {
-    const float progress = clamp01((::millis() - startMs) / static_cast<float>(durationMs));
-    setHalo(t, progress, false);
+    setHalo(t, clamp01((::millis() - startMs) / static_cast<float>(durationMs)), false);
     haloTimedStart = startMs;
     haloTimedDuration = durationMs;
-    haloShown = haloFrom = haloGoal = progress;
 }
 
+// Only records the goal; the motion tick moves the ring there and redraws just the part that changed.
 void PureAdaptiveUI::setHalo(Tone t, float progress, bool breathing) {
     const unsigned long now = ::millis();
     haloTimedDuration = 0;
     const lv_color_t color = palette(t).main;
+    bool redraw = false;
     if (!haloOn) {
         haloOn = true;
-        haloShown = haloFrom = haloGoal = progress;
+        haloShown = haloGoal = progress;
         haloLevelShown = 0.0f;
+        redraw = true;
     }
-    haloColor = color;
+    if (color.full != haloColor.full) {
+        haloColor = color;
+        redraw = true;
+    }
     if (haloLevelGoal != 1.0f && !(view == View::Complete && shotAborted)) {
         haloLevelFrom = haloLevelShown;
         haloLevelGoal = 1.0f;
         haloFadeStart = now;
     }
-    if (fabsf(progress - haloGoal) > 0.002f) {
-        haloFrom = haloShown;
-        haloGoal = progress;
-        haloMoveStart = now;
-    }
+    haloGoal = progress;
     if (breathing != haloBreathing) {
         haloBreathing = breathing;
         if (!breathing)
             haloBreath = 1.0f;
+        redraw = true;
     }
-    invalidateHalo();
+    if (redraw)
+        invalidateHalo();
 }
 
 void PureAdaptiveUI::haloOff() {
@@ -2214,16 +2230,24 @@ void PureAdaptiveUI::pulseHalo() {
         pulseStart = ::millis();
 }
 
-// Only the ring band is redrawn: 16 boxes around the circle instead of the whole screen.
-void PureAdaptiveUI::invalidateHalo() {
+// Marks the ring band between two progress values (0 = 12 o'clock, clockwise) in boxes of at most 30 degrees, so a
+// growing ring redraws only its newest sliver instead of the whole circle.
+void PureAdaptiveUI::invalidateHaloRange(float from, float to) {
+    if (from > to)
+        std::swap(from, to);
     const float r = HALO_RADIUS * scale;
-    const float band = (HALO_WIDTHS[0] / 2.0f + 2.0f) * scale;
-    for (int i = 0; i < 16; i++) {
+    const float band = HALO_BAND * scale;
+    const float pad = 4.0f / 360.0f; // round caps and the tip glow reach past the end angle
+    from = LV_MAX(from - pad, -pad);
+    to = LV_MIN(to + pad, 1.0f + pad);
+    const float step = 30.0f / 360.0f;
+    for (float a0 = from; a0 < to; a0 += step) {
+        const float a1 = LV_MIN(a0 + step, to);
         float x1 = 1e9f, y1 = 1e9f, x2 = -1e9f, y2 = -1e9f;
-        for (int k = 0; k <= 4; k++) {
-            const float a = (i + k / 4.0f) * (2.0f * static_cast<float>(M_PI) / 16.0f);
+        for (int k = 0; k <= 6; k++) {
+            const float angle = (a0 + (a1 - a0) * k / 6.0f) * 2.0f * static_cast<float>(M_PI) - static_cast<float>(M_PI) / 2.0f;
             for (float rr : {r - band, r + band}) {
-                const float x = centerX + cosf(a) * rr, y = centerY + sinf(a) * rr;
+                const float x = centerX + cosf(angle) * rr, y = centerY + sinf(angle) * rr;
                 x1 = LV_MIN(x1, x);
                 y1 = LV_MIN(y1, y);
                 x2 = LV_MAX(x2, x);
@@ -2236,6 +2260,21 @@ void PureAdaptiveUI::invalidateHalo() {
     }
 }
 
+void PureAdaptiveUI::invalidateHalo() { invalidateHaloRange(0.0f, 1.0f); }
+
+// Halo colour over black for a given alpha, rounded to RGB565 without letting green outrun red and blue (which would
+// tint a warm glow green at low alpha).
+static lv_color_t haloTone(const float base[3], float alpha) {
+    const float r = base[0] * alpha, g = base[1] * alpha, b = base[2] * alpha;
+    const int r5 = static_cast<int>(lroundf(r / 8.0f)), b5 = static_cast<int>(lroundf(b / 8.0f));
+    int g6 = static_cast<int>(lroundf(g / 4.0f));
+    const float ref = LV_MAX(r, b);
+    if (ref > 0.0f)
+        g6 = LV_MIN(g6, static_cast<int>(lroundf(2.0f * (r >= b ? r5 : b5) * g / ref)));
+    return lv_color_make(static_cast<uint8_t>(LV_MIN(r5, 31) << 3), static_cast<uint8_t>(LV_CLAMP(0, g6, 63) << 2),
+                         static_cast<uint8_t>(LV_MIN(b5, 31) << 3));
+}
+
 void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
     auto *ui = static_cast<PureAdaptiveUI *>(lv_event_get_user_data(e));
     if (!ui->haloOn || ui->haloLevelShown <= 0.0f || ui->haloLevel <= 0)
@@ -2244,44 +2283,89 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
     if (progress <= 0.001f)
         return;
     lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
-    const float strength = HALO_LEVELS[LV_MIN(ui->haloLevel, 2)] * ui->haloLevelShown * ui->haloBreath * (1.0f + ui->haloPulse);
+    // Most redraws are text in the middle of the screen; skip unless the area actually touches the ring band.
+    const lv_area_t *clip = ctx->clip_area;
+    const float r = HALO_RADIUS * ui->scale, band = HALO_BAND * ui->scale;
+    const float nx = LV_CLAMP(clip->x1, ui->centerX, clip->x2) - ui->centerX;
+    const float ny = LV_CLAMP(clip->y1, ui->centerY, clip->y2) - ui->centerY;
+    const float fx = LV_MAX(fabsf(clip->x1 - ui->centerX), fabsf(clip->x2 - ui->centerX));
+    const float fy = LV_MAX(fabsf(clip->y1 - ui->centerY), fabsf(clip->y2 - ui->centerY));
+    if (sqrtf(nx * nx + ny * ny) > r + band || sqrtf(fx * fx + fy * fy) < r - band)
+        return;
+
+    const int level = LV_MIN(ui->haloLevel, 2);
+    const float strength = ui->haloLevelShown * ui->haloBreath * (1.0f + ui->haloPulse);
     const lv_point_t center = {ui->centerX, ui->centerY};
-    // Clockwise from 12 o'clock; a full ring is drawn as a closed circle.
     const bool full = progress >= 0.999f;
     const uint16_t start = 270;
     const uint16_t end = static_cast<uint16_t>((270 + static_cast<int>(lroundf(360.0f * progress))) % 360);
-    // The ring always lies on black, so the four layers are composited here (widest first, each narrower one on
-    // top) and drawn opaque. At 1-8 % alpha RGB565 blending keeps green (6 bit) but drops red and blue (5 bit), which
-    // tints a warm glow green; rounding by hand keeps the hue and skips a layer too faint to show it.
     const float base[3] = {static_cast<float>(LV_COLOR_GET_R(ui->haloColor) << 3),
                            static_cast<float>(LV_COLOR_GET_G(ui->haloColor) << 2),
                            static_cast<float>(LV_COLOR_GET_B(ui->haloColor) << 3)};
-    float acc[3] = {0.0f, 0.0f, 0.0f};
-    for (int i = 0; i < 4; i++) {
-        const float a = LV_MIN(HALO_OPACITIES[i] * strength, 1.0f);
-        for (int c = 0; c < 3; c++)
-            acc[c] = acc[c] * (1.0f - a) + base[c] * a;
-        const int r5 = static_cast<int>(lroundf(acc[0] / 8.0f)), b5 = static_cast<int>(lroundf(acc[2] / 8.0f));
-        int g6 = static_cast<int>(lroundf(acc[1] / 4.0f));
-        const float ref = LV_MAX(acc[0], acc[2]);
-        const int refStep = acc[0] >= acc[2] ? r5 : b5;
-        if (ref > 0.0f)
-            g6 = LV_MIN(g6, static_cast<int>(lroundf(2.0f * refStep * acc[1] / ref)));
-        if (r5 == 0 && b5 == 0 && g6 == 0)
+    // Leading end while the ring fills (not when full or breathing).
+    const bool tip = !full && !ui->haloBreathing && progress >= 0.01f;
+    const float angle = progress * 2.0f * static_cast<float>(M_PI) - static_cast<float>(M_PI) / 2.0f;
+    const lv_coord_t tx = static_cast<lv_coord_t>(lroundf(ui->centerX + cosf(angle) * r));
+    const lv_coord_t ty = static_cast<lv_coord_t>(lroundf(ui->centerY + sinf(angle) * r));
+    // The ring lies on black: composite the layers here (each narrower one over the wider) and draw them opaque.
+    float covered = 0.0f;
+    for (int i = 0; i < HALO_LAYERS; i++) {
+        const float a = LV_MIN(HALO_OPACITIES[level][i] * strength, 1.0f);
+        covered = covered * (1.0f - a) + a;
+        const lv_color_t color = haloTone(base, covered);
+        if (color.full == 0)
             continue;
         lv_draw_arc_dsc_t arc;
         lv_draw_arc_dsc_init(&arc);
-        arc.color = lv_color_make(static_cast<uint8_t>(LV_MIN(r5, 31) << 3), static_cast<uint8_t>(LV_MIN(g6, 63) << 2),
-                                  static_cast<uint8_t>(LV_MIN(b5, 31) << 3));
+        arc.color = color;
         arc.width = LV_MAX(static_cast<lv_coord_t>(lroundf(HALO_WIDTHS[i] * ui->scale)), 1);
         arc.opa = LV_OPA_COVER;
         arc.rounded = full ? 0 : 1;
-        const uint16_t radius = static_cast<uint16_t>(lroundf(HALO_RADIUS * ui->scale + arc.width / 2.0f));
-        if (full)
-            lv_draw_arc(ctx, &arc, &center, radius, 0, 360);
-        else
-            lv_draw_arc(ctx, &arc, &center, radius, start, end);
+        const uint16_t radius = static_cast<uint16_t>(lroundf(r + arc.width / 2.0f));
+        lv_draw_arc(ctx, &arc, &center, radius, full ? 0 : start, full ? 360 : end);
     }
+
+    // Leading end: a soft glow (three discs composited over black, outer faintest), then the last few degrees of the
+    // core redrawn so the line stays crisp through the glow, then a slightly brighter cap as on watch activity rings.
+    if (!tip)
+        return;
+    {
+        lv_draw_rect_dsc_t glow;
+        lv_draw_rect_dsc_init(&glow);
+        glow.radius = LV_RADIUS_CIRCLE;
+        const float radii[3] = {HALO_TIP_GLOW, HALO_TIP_GLOW * 0.72f, HALO_TIP_GLOW * 0.48f};
+        float alpha = 0.0f;
+        for (float radiusRef : radii) {
+            const float a = LV_MIN(HALO_TIP_OPACITY[level] / 2.4f * strength, 1.0f);
+            alpha = alpha * (1.0f - a) + a;
+            glow.bg_color = haloTone(base, alpha);
+            if (glow.bg_color.full == 0)
+                continue;
+            const lv_coord_t g = ui->L(radiusRef);
+            const lv_area_t area = {static_cast<lv_coord_t>(tx - g), static_cast<lv_coord_t>(ty - g),
+                                    static_cast<lv_coord_t>(tx + g), static_cast<lv_coord_t>(ty + g)};
+            lv_draw_rect(ctx, &glow, &area);
+        }
+    }
+
+    {
+        lv_draw_arc_dsc_t core;
+        lv_draw_arc_dsc_init(&core);
+        core.color = haloTone(base, LV_MIN(HALO_OPACITIES[level][HALO_LAYERS - 1] * strength, 1.0f));
+        core.width = LV_MAX(static_cast<lv_coord_t>(lroundf(HALO_WIDTHS[HALO_LAYERS - 1] * ui->scale)), 1);
+        core.rounded = 1;
+        const int span = LV_MIN(static_cast<int>(lroundf(360.0f * progress)), 6);
+        lv_draw_arc(ctx, &core, &center, static_cast<uint16_t>(lroundf(r + core.width / 2.0f)), (end + 360 - span) % 360, end);
+    }
+    lv_draw_rect_dsc_t dot;
+    lv_draw_rect_dsc_init(&dot);
+    dot.radius = LV_RADIUS_CIRCLE;
+    const lv_coord_t cap = LV_MAX(static_cast<lv_coord_t>(lroundf(HALO_WIDTHS[HALO_LAYERS - 1] * ui->scale / 2.0f)), 1);
+    dot.bg_color = lv_color_mix(lv_color_white(), haloTone(base, 1.0f), 70);
+    dot.bg_opa = static_cast<lv_opa_t>(LV_MIN(255.0f, 255.0f * strength));
+    const lv_area_t capArea = {static_cast<lv_coord_t>(tx - cap), static_cast<lv_coord_t>(ty - cap),
+                               static_cast<lv_coord_t>(tx + cap), static_cast<lv_coord_t>(ty + cap)};
+    lv_draw_rect(ctx, &dot, &capArea);
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -2293,18 +2377,22 @@ void PureAdaptiveUI::motionTimerCb(lv_timer_t *timer) { static_cast<PureAdaptive
 
 void PureAdaptiveUI::stepMotion() {
     const unsigned long now = ::millis();
+    const float dt = LV_MIN(static_cast<float>(now - lastMotionTick), 200.0f);
+    lastMotionTick = now;
     bool changed = false;
+    // Progress: time-based straight from the clock; otherwise a continuous follow towards the latest goal that
+    // never restarts when new readings arrive (scale values come in bursts).
+    const float before = haloShown;
     if (haloTimedDuration > 0 && haloOn) {
-        const float progress = clamp01((now - haloTimedStart) / static_cast<float>(haloTimedDuration));
-        if (fabsf(progress - haloShown) >= 0.001f) {
-            haloShown = haloFrom = haloGoal = progress;
-            changed = true;
-        }
+        haloShown = haloGoal = clamp01((now - haloTimedStart) / static_cast<float>(haloTimedDuration));
     } else if (haloShown != haloGoal) {
-        const float t = reducedMotion ? 1.0f : (now - haloMoveStart) / static_cast<float>(MS_HALO_PROGRESS);
-        haloShown = t >= 1.0f ? haloGoal : haloFrom + (haloGoal - haloFrom) * easeOut(t);
-        changed = true;
+        const float k = reducedMotion ? 1.0f : 1.0f - expf(-dt / HALO_FOLLOW_MS);
+        haloShown += (haloGoal - haloShown) * k;
+        if (fabsf(haloGoal - haloShown) < 0.0005f)
+            haloShown = haloGoal;
     }
+    if (haloShown != before)
+        invalidateHaloRange(before, haloShown); // a sliver of a few pixels per tick
     if (haloLevelShown != haloLevelGoal) {
         const float t = reducedMotion ? 1.0f : (now - haloFadeStart) / static_cast<float>(MS_HALO_FADE);
         haloLevelShown = t >= 1.0f ? haloLevelGoal : haloLevelFrom + (haloLevelGoal - haloLevelFrom) * easeOut(t);
@@ -2312,14 +2400,15 @@ void PureAdaptiveUI::stepMotion() {
             haloOn = false;
         changed = true;
     }
-    if (haloBreathing && !reducedMotion) {
+    if (haloBreathing && !reducedMotion && now - lastBreathTick >= HALO_BREATH_TICK_MS) {
+        lastBreathTick = now;
         const float phase = (now % MS_STEAM_BREATHE) / static_cast<float>(MS_STEAM_BREATHE);
         const float breath = 0.62f + 0.38f * (0.5f + 0.5f * cosf(2.0f * static_cast<float>(M_PI) * phase));
         if (fabsf(breath - haloBreath) > 0.01f) {
             haloBreath = breath;
             changed = true;
         }
-    } else if (haloBreath != 1.0f) {
+    } else if (!haloBreathing && haloBreath != 1.0f) {
         haloBreath = 1.0f;
         changed = true;
     }
