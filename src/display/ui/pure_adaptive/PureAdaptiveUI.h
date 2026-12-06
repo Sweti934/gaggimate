@@ -17,6 +17,16 @@ class Process;
 // Controller; this class only reads its state and calls the same controller actions the Stock UI uses.
 // Threading: plugin events arrive on other tasks and only set atomics. Every LVGL call happens on the UI task
 // (loop() and the LVGL event, animation and timer callbacks it dispatches).
+// Look of the Dynamic Halo: ring layers widest first (composited over black) and an optional glow at the leading end.
+struct PaHaloStyle {
+    int layers;
+    float widths[4];
+    float opacities[4];
+    float levels[3]; // Off, Subtle, Expressive
+    float tipGlow;   // radius of the leading-end glow, 0 for none
+    float tipOpacity;
+};
+
 class PureAdaptiveUI : public IDisplayUI {
   public:
     PureAdaptiveUI(Controller *controller, Driver *driver, PluginManager *pluginManager);
@@ -258,6 +268,9 @@ class PureAdaptiveUI : public IDisplayUI {
     float shotElapsed = 0.0f;
     float shotWeight = -1.0f;
     bool shotWeighed = false;
+    float shotRate = 0.0f;                             // g/s over the last second, for the halo's stop prediction
+    float rateRefWeight = 0.0f;
+    unsigned long rateRefMs = 0;
     bool shotAborted = false;
     bool shotEnded = false;
     float peakPressure = 0.0f;
@@ -280,6 +293,7 @@ class PureAdaptiveUI : public IDisplayUI {
 
     // Halo: drawn by one object behind the pages; only the ring band is ever invalidated.
     lv_obj_t *haloObj = nullptr;
+    const PaHaloStyle *haloStyle = nullptr;
     lv_color_t haloColor;
     bool haloOn = false;
     bool haloBreathing = false;

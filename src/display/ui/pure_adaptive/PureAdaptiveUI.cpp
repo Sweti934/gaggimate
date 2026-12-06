@@ -113,14 +113,10 @@ constexpr uint32_t MS_COMPLETION = 1400;
 constexpr uint32_t MOTION_TICK_MS = 33;
 
 // Dynamic Halo (design-tokens.json halo)
-// Ring centred on radius 160: soft glow, inner glow and a solid core, widest first. Opacities per level (Subtle,
-// Expressive); Off draws nothing. The leading end carries a small glow and a brighter cap while the ring fills.
+// Ring centred on radius 160: layers widest first, composited over black. Pure Adaptive is the quiet 4.7 ring (a thin
+// core in a faint haze); a style with a tip glow adds a soft glow and a brighter cap at the leading end.
+constexpr PaHaloStyle HALO_PURE = {4, {14.0f, 8.0f, 4.0f, 2.2f}, {0.025f, 0.07f, 0.15f, 0.9f}, {0.0f, 0.55f, 1.0f}, 0.0f, 0.0f};
 constexpr float HALO_RADIUS = 160.0f;
-constexpr int HALO_LAYERS = 3;
-constexpr float HALO_WIDTHS[HALO_LAYERS] = {12.0f, 6.5f, 3.6f};
-constexpr float HALO_OPACITIES[3][HALO_LAYERS] = {{0.0f, 0.0f, 0.0f}, {0.05f, 0.14f, 0.85f}, {0.09f, 0.24f, 1.0f}};
-constexpr float HALO_TIP_GLOW = 7.0f; // radius, reference units
-constexpr float HALO_TIP_OPACITY[3] = {0.0f, 0.22f, 0.35f};
 constexpr float HALO_BAND = 9.0f;            // half the drawn band incl. tip glow and margin
 constexpr float HALO_FOLLOW_MS = 400.0f;     // time constant of the progress follow
 constexpr uint32_t HALO_BREATH_TICK_MS = 66; // breathing needs no more than ~15 frames per second
@@ -512,11 +508,22 @@ void PureAdaptiveUI::trackProcesses() {
                 shotEnded = shotAborted = shotWeighed = false;
                 peakPressure = 0.0f;
                 shotWeight = -1.0f;
+                shotRate = 0.0f;
+                rateRefMs = 0;
             }
             shotElapsed = elapsed;
             if (bp->target == ProcessTarget::VOLUMETRIC || controller->isVolumetricAvailable()) {
                 shotWeighed = true;
                 shotWeight = static_cast<float>(bp->currentVolume);
+                // Weight rate over about a second (scale readings come in bursts).
+                if (rateRefMs == 0) {
+                    rateRefMs = now;
+                    rateRefWeight = shotWeight;
+                } else if (now - rateRefMs >= 1000) {
+                    shotRate = LV_MAX(0.0f, (shotWeight - rateRefWeight) * 1000.0f / (now - rateRefMs));
+                    rateRefMs = now;
+                    rateRefWeight = shotWeight;
+                }
             }
             if (controller->getSystemInfo().capabilities.pressure)
                 peakPressure = LV_MAX(peakPressure, controller->getCurrentPressure());
@@ -689,6 +696,7 @@ void PureAdaptiveUI::buildUi() {
     lv_obj_set_size(haloObj, LV_PCT(100), LV_PCT(100));
     lv_obj_add_event_cb(haloObj, haloDrawCb, LV_EVENT_DRAW_MAIN, this);
     haloColor = palette(Tone::Brew).main;
+    haloStyle = &HALO_PURE;
 
     buildStdPage();
     buildWaterPage();
@@ -1540,6 +1548,7 @@ void PureAdaptiveUI::renderShot(bool complete) {
     const float weight = shotWeighed ? shotWeight : -1.0f;
     float weightTarget = 0.0f, timeTarget = 0.0f, brewTemperature = 0.0f;
     bool volumetric = false, calibrating = false;
+    float stopLeadS = 0.0f; // how far ahead of the scale the controller stops a volumetric shot
     String phaseName;
     {
         std::lock_guard<std::recursive_mutex> guard(controller->getProcessLock());
@@ -1551,6 +1560,7 @@ void PureAdaptiveUI::renderShot(bool complete) {
         auto *bp = static_cast<BrewProcess *>(process);
         volumetric = bp->target == ProcessTarget::VOLUMETRIC;
         weightTarget = static_cast<float>(bp->getBrewVolume());
+        stopLeadS = static_cast<float>(bp->brewDelay) / 1000.0f;
         timeTarget = bp->getTotalDuration() / 1000.0f;
         brewTemperature = bp->getTemperature();
         if (!complete && bp->phaseIndex < bp->profile.phases.size())
@@ -1618,8 +1628,12 @@ void PureAdaptiveUI::renderShot(bool complete) {
     } else {
         setAction(SYM_STOP "  Stop", true);
         // Fill by the real stop criterion; without one, a quiet indeterminate breath instead of invented progress.
-        if (volumetric && weightTarget > 0.0f && weight >= 0.0f)
-            setHalo(Tone::Brew, clamp01(weight / weightTarget), false);
+        // Volumetric: aim at the weight the controller itself stops on (scale plus the flow during the brew delay,
+        // capped like the controller) and lead by the follow lag, so the ring closes as the pump stops.
+        if (volumetric && weightTarget > 0.0f && weight >= 0.0f) {
+            const float predicted = LV_MIN(shotRate * stopLeadS, 8.0f) + shotRate * HALO_FOLLOW_MS / 1000.0f;
+            setHalo(Tone::Brew, clamp01((weight + predicted) / weightTarget), false);
+        }
         else if (!volumetric && timeTarget > 0.0f && trackedShot != 0)
             setHaloTimed(Tone::Brew, trackedShot, static_cast<unsigned long>(timeTarget * 1000.0f));
         else
@@ -2293,8 +2307,9 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
     if (sqrtf(nx * nx + ny * ny) > r + band || sqrtf(fx * fx + fy * fy) < r - band)
         return;
 
+    const PaHaloStyle &style = *ui->haloStyle;
     const int level = LV_MIN(ui->haloLevel, 2);
-    const float strength = ui->haloLevelShown * ui->haloBreath * (1.0f + ui->haloPulse);
+    const float strength = style.levels[level] * ui->haloLevelShown * ui->haloBreath * (1.0f + ui->haloPulse);
     const lv_point_t center = {ui->centerX, ui->centerY};
     const bool full = progress >= 0.999f;
     const uint16_t start = 270;
@@ -2302,15 +2317,10 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
     const float base[3] = {static_cast<float>(LV_COLOR_GET_R(ui->haloColor) << 3),
                            static_cast<float>(LV_COLOR_GET_G(ui->haloColor) << 2),
                            static_cast<float>(LV_COLOR_GET_B(ui->haloColor) << 3)};
-    // Leading end while the ring fills (not when full or breathing).
-    const bool tip = !full && !ui->haloBreathing && progress >= 0.01f;
-    const float angle = progress * 2.0f * static_cast<float>(M_PI) - static_cast<float>(M_PI) / 2.0f;
-    const lv_coord_t tx = static_cast<lv_coord_t>(lroundf(ui->centerX + cosf(angle) * r));
-    const lv_coord_t ty = static_cast<lv_coord_t>(lroundf(ui->centerY + sinf(angle) * r));
     // The ring lies on black: composite the layers here (each narrower one over the wider) and draw them opaque.
     float covered = 0.0f;
-    for (int i = 0; i < HALO_LAYERS; i++) {
-        const float a = LV_MIN(HALO_OPACITIES[level][i] * strength, 1.0f);
+    for (int i = 0; i < style.layers; i++) {
+        const float a = LV_MIN(style.opacities[i] * strength, 1.0f);
         covered = covered * (1.0f - a) + a;
         const lv_color_t color = haloTone(base, covered);
         if (color.full == 0)
@@ -2318,25 +2328,29 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
         lv_draw_arc_dsc_t arc;
         lv_draw_arc_dsc_init(&arc);
         arc.color = color;
-        arc.width = LV_MAX(static_cast<lv_coord_t>(lroundf(HALO_WIDTHS[i] * ui->scale)), 1);
+        arc.width = LV_MAX(static_cast<lv_coord_t>(lroundf(style.widths[i] * ui->scale)), 1);
         arc.opa = LV_OPA_COVER;
         arc.rounded = full ? 0 : 1;
         const uint16_t radius = static_cast<uint16_t>(lroundf(r + arc.width / 2.0f));
         lv_draw_arc(ctx, &arc, &center, radius, full ? 0 : start, full ? 360 : end);
     }
 
-    // Leading end: a soft glow (three discs composited over black, outer faintest), then the last few degrees of the
-    // core redrawn so the line stays crisp through the glow, then a slightly brighter cap as on watch activity rings.
-    if (!tip)
+    // Leading end (styles with a tip glow, while the ring fills): a soft glow of three discs composited over black,
+    // the last few degrees of the core redrawn so the line stays crisp through it, then a slightly brighter cap.
+    if (style.tipGlow <= 0.0f || full || ui->haloBreathing || progress < 0.01f)
         return;
+    const int core = style.layers - 1;
+    const float angle = progress * 2.0f * static_cast<float>(M_PI) - static_cast<float>(M_PI) / 2.0f;
+    const lv_coord_t tx = static_cast<lv_coord_t>(lroundf(ui->centerX + cosf(angle) * r));
+    const lv_coord_t ty = static_cast<lv_coord_t>(lroundf(ui->centerY + sinf(angle) * r));
     {
         lv_draw_rect_dsc_t glow;
         lv_draw_rect_dsc_init(&glow);
         glow.radius = LV_RADIUS_CIRCLE;
-        const float radii[3] = {HALO_TIP_GLOW, HALO_TIP_GLOW * 0.72f, HALO_TIP_GLOW * 0.48f};
+        const float radii[3] = {style.tipGlow, style.tipGlow * 0.72f, style.tipGlow * 0.48f};
         float alpha = 0.0f;
         for (float radiusRef : radii) {
-            const float a = LV_MIN(HALO_TIP_OPACITY[level] / 2.4f * strength, 1.0f);
+            const float a = LV_MIN(style.tipOpacity / 2.4f * strength, 1.0f);
             alpha = alpha * (1.0f - a) + a;
             glow.bg_color = haloTone(base, alpha);
             if (glow.bg_color.full == 0)
@@ -2347,20 +2361,19 @@ void PureAdaptiveUI::haloDrawCb(lv_event_t *e) {
             lv_draw_rect(ctx, &glow, &area);
         }
     }
-
     {
-        lv_draw_arc_dsc_t core;
-        lv_draw_arc_dsc_init(&core);
-        core.color = haloTone(base, LV_MIN(HALO_OPACITIES[level][HALO_LAYERS - 1] * strength, 1.0f));
-        core.width = LV_MAX(static_cast<lv_coord_t>(lroundf(HALO_WIDTHS[HALO_LAYERS - 1] * ui->scale)), 1);
-        core.rounded = 1;
+        lv_draw_arc_dsc_t line;
+        lv_draw_arc_dsc_init(&line);
+        line.color = haloTone(base, LV_MIN(style.opacities[core] * strength, 1.0f));
+        line.width = LV_MAX(static_cast<lv_coord_t>(lroundf(style.widths[core] * ui->scale)), 1);
+        line.rounded = 1;
         const int span = LV_MIN(static_cast<int>(lroundf(360.0f * progress)), 6);
-        lv_draw_arc(ctx, &core, &center, static_cast<uint16_t>(lroundf(r + core.width / 2.0f)), (end + 360 - span) % 360, end);
+        lv_draw_arc(ctx, &line, &center, static_cast<uint16_t>(lroundf(r + line.width / 2.0f)), (end + 360 - span) % 360, end);
     }
     lv_draw_rect_dsc_t dot;
     lv_draw_rect_dsc_init(&dot);
     dot.radius = LV_RADIUS_CIRCLE;
-    const lv_coord_t cap = LV_MAX(static_cast<lv_coord_t>(lroundf(HALO_WIDTHS[HALO_LAYERS - 1] * ui->scale / 2.0f)), 1);
+    const lv_coord_t cap = LV_MAX(static_cast<lv_coord_t>(lroundf(style.widths[core] * ui->scale / 2.0f)), 1);
     dot.bg_color = lv_color_mix(lv_color_white(), haloTone(base, 1.0f), 70);
     dot.bg_opa = static_cast<lv_opa_t>(LV_MIN(255.0f, 255.0f * strength));
     const lv_area_t capArea = {static_cast<lv_coord_t>(tx - cap), static_cast<lv_coord_t>(ty - cap),
