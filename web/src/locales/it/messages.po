@@ -359,6 +359,14 @@ msgstr "Analisi dell’estrazione {progressCurrent} di {progressTotal}..."
 msgid "Analyzing..."
 msgstr "Analisi in corso..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated"
+msgstr "Animato"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated adds subtle moving accents while a mode runs."
+msgstr "Animato aggiunge accenti in movimento discreti mentre una modalità è attiva."
+
 #: src/pages/ShotAnalyzer/services/ReplayVideoExportService.js
 msgid "Animation frames are not supported in this environment."
 msgstr "I frame di animazione non sono supportati in questo ambiente."
@@ -375,6 +383,10 @@ msgstr "Impostazioni app"
 #: src/app/AppSettings.jsx
 msgid "Appearance"
 msgstr "Aspetto"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "Applicato dopo il riavvio del display (usa Salva e riavvia)."
 
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
@@ -1499,6 +1511,7 @@ msgid "Disable compare mode"
 msgstr "Disattiva modalità confronto"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "Disattivato"
 
@@ -1516,6 +1529,10 @@ msgstr "Disconnetti"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "Ignora"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "Layout display"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1753,6 +1770,10 @@ msgstr "Attivato"
 msgid "Enables compact mode for this panel"
 msgstr "Attiva la modalità compatta per questo pannello"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "Consente di caricare il firmware via rete (POST /api/firmware con l'header X-OTA-Token). Lascia vuoto per disattivare."
+
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
 msgstr "Data di fine"
@@ -1956,6 +1977,10 @@ msgstr "Esportate {0} estrazioni su {1} ({failed} non riuscite)."
 msgid "Exporting shot {0} of {1}..."
 msgstr "Esportazione dell’estrazione {0} di {1}..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Expressive"
+msgstr "Espressivo"
+
 #: src/pages/ShotAnalyzer/components/analysisTable/analysisTablePhases.js
 #: src/pages/ShotAnalyzer/utils/columns.js
 msgid "Extended Record"
@@ -2041,6 +2066,10 @@ msgstr "Colore completato"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "Firmware {version}: alcune funzioni potrebbero non essere disponibili."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "Token caricamento firmware"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -2235,6 +2264,10 @@ msgstr "Le immagini GIF non sono supportate. Usa PNG, JPEG, WebP o BMP."
 msgid "Global metric averages"
 msgstr "Medie globali delle metriche"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Glow ring around the Pure Adaptive screens."
+msgstr "Anello luminoso intorno alle schermate Pure Adaptive."
+
 #: src/pages/_404.jsx
 msgid "Go Home"
 msgstr "Vai alla home"
@@ -2289,6 +2322,10 @@ msgstr "Obiettivo di macinatura"
 #: src/pages/Home/utils.js
 msgid "Grinding"
 msgstr "Macinatura in corso"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Halo"
+msgstr "Alone"
 
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Hardware"
@@ -2587,6 +2624,10 @@ msgstr "Mantieni il profilo selezionato"
 #: src/pages/ShotAnalyzer/components/shotChart/controls/ShotChartControls.jsx
 msgid "Keep this window focused while the replay is being recorded."
 msgstr "Mantieni questa finestra in primo piano durante la registrazione del replay."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Kinetic Accent background"
+msgstr "Sfondo Kinetic Accent"
 
 #: src/app/MachineSetup.jsx
 msgid "Kitchen"
@@ -3334,6 +3375,10 @@ msgstr "Le notifiche sono bloccate. Consentile per GaggiMate nelle impostazioni 
 #: src/pages/Home/cards/ProfileCard.jsx
 msgid "Now Brewing"
 msgstr "Erogazione in corso"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Off"
+msgstr "Disattivato"
 
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
@@ -4127,6 +4172,14 @@ msgstr "Arresto ad acqua pompata"
 msgid "Pumped-water target"
 msgstr "Obiettivo acqua pompata"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive · Kinetic Accent"
+msgstr "Pure Adaptive · Kinetic Accent"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "Clausola di ricerca {clauseNumber}: {valueError}"
@@ -4228,6 +4281,10 @@ msgstr "Motivo di arresto registrato"
 #: src/pages/ShotAnalyzer/components/shotChart/constants.js
 msgid "Recording replay..."
 msgstr "Registrazione replay..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reduce motion"
+msgstr "Riduci movimento"
 
 #: src/pages/ShotAnalyzer/components/library/LibraryRow.jsx
 msgid "Reference shot"
@@ -5249,6 +5306,10 @@ msgstr "Modalità all'avvio"
 msgid "Startup Profile"
 msgstr "Profilo all'avvio"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Static"
+msgstr "Statico"
+
 #: src/components/Navigation.jsx
 #: src/pages/ProfileList/index.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
@@ -5330,6 +5391,10 @@ msgstr "Fissa l'ultimo pannello in basso"
 msgid "Still in steam mode"
 msgstr "Ancora in modalità vapore"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "Standard"
+
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"
 msgstr "Arresta"
@@ -5382,6 +5447,10 @@ msgstr "Salva localmente in questo browser, su questo dispositivo, shot e profil
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "Strong"
 msgstr "Forte"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Subtle"
+msgstr "Discreto"
 
 #: src/pages/Settings/PluginCard.jsx
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotMainInfoCard.jsx

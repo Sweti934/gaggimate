@@ -1,0 +1,47 @@
+{
+  "name": "Kinetic Accent",
+  "id": "kinetic_accent",
+  "resolution_candidate": [
+    480,
+    480
+  ],
+  "backgrounds": {
+    "standby": "backgrounds/png/standby.png",
+    "brew-idle": "backgrounds/png/brew-idle.png",
+    "brew-active": "backgrounds/png/brew-active.png",
+    "steam": "backgrounds/png/steam.png",
+    "water": "backgrounds/png/water.png",
+    "flush": "backgrounds/png/flush.png"
+  },
+  "mode": {
+    "brew": {
+      "accent": "#B47A57",
+      "hero": "#F5E5D6",
+      "strong": "#E6B28A"
+    },
+    "steam": {
+      "accent": "#6FA8C9",
+      "hero": "#E3F3FA",
+      "strong": "#A9D6EA"
+    },
+    "water": {
+      "accent": "#76B6A7",
+      "hero": "#E0F5EF",
+      "strong": "#A9DED1"
+    },
+    "flush": {
+      "accent": "#AC9AAA",
+      "hero": "#F0E7F1",
+      "strong": "#D7C2D8"
+    }
+  },
+  "motion": {
+    "brew_ms": 4200,
+    "steam_ms": 3200,
+    "water_ms": 2500,
+    "flush_ms": 1100,
+    "target_fps_initial": 12
+  },
+  "fallback": "static",
+  "baseline": "Pure Adaptive 4.6 unchanged"
+}

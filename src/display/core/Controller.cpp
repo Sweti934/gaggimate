@@ -46,6 +46,10 @@
 #include <display/drivers/LilyGoDriver.h>
 #include <display/drivers/WaveshareDriver.h>
 #endif
+#ifndef GAGGIMATE_HEADLESS
+#include <display/ui/default/DefaultUI.h>
+#include <display/ui/pure_adaptive/PureAdaptiveUI.h>
+#endif
 
 const String LOG_TAG = F("Controller");
 constexpr uint32_t ADDON_HW_SCALE = 8;
@@ -73,7 +77,12 @@ void Controller::setup() {
     pluginManager = new PluginManager();
     warnings.setup(this);
 #ifndef GAGGIMATE_HEADLESS
-    ui = new DefaultUI(this, driver, pluginManager);
+    if (settings.getDisplayLayout() == DISPLAY_LAYOUT_PURE_ADAPTIVE ||
+        settings.getDisplayLayout() == DISPLAY_LAYOUT_KINETIC_ACCENT) {
+        ui = new PureAdaptiveUI(this, driver, pluginManager, settings.getDisplayLayout() == DISPLAY_LAYOUT_KINETIC_ACCENT);
+    } else {
+        ui = new DefaultUI(this, driver, pluginManager);
+    }
 #endif
     if (driver->supportsSDCard() && driver->installSDCard()) {
         sdcard = true;

@@ -380,6 +380,20 @@ void Settings::setStatusDisplayMode(int status_display_mode) { statusDisplayMode
 
 void Settings::setHistoryIndex(int history_index) { historyIndex.set(history_index); }
 
+void Settings::setPureAdaptiveHalo(int halo) {
+    if (halo >= PA_HALO_OFF && halo <= PA_HALO_EXPRESSIVE)
+        paHalo.set(halo);
+}
+
+void Settings::setPureAdaptiveReducedMotion(bool reduced) { paReducedMotion.set(reduced); }
+
+void Settings::setDisplayLayout(int layout) {
+    if (layout == DISPLAY_LAYOUT_STOCK || layout == DISPLAY_LAYOUT_PURE_ADAPTIVE || layout == DISPLAY_LAYOUT_KINETIC_ACCENT)
+        displayLayout.set(layout);
+}
+
+void Settings::setKineticAnimated(bool animated) { kineticAnimated.set(animated); }
+
 void Settings::setSunriseR(int sunrise_r) { sunriseR = sunrise_r; }
 
 void Settings::setSunriseG(int sunrise_g) { sunriseG = sunrise_g; }

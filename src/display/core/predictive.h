@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <cmath>
 #include <deque>
+#include <math.h>
 
 class VolumetricRateCalculator {
   public:

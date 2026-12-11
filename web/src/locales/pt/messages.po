@@ -363,6 +363,14 @@ msgstr "Analisando extração {progressCurrent} de {progressTotal}..."
 msgid "Analyzing..."
 msgstr "Analisando..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated"
+msgstr "Animado"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated adds subtle moving accents while a mode runs."
+msgstr "Animado adiciona acentos sutis em movimento enquanto um modo está em execução."
+
 #: src/pages/ShotAnalyzer/services/ReplayVideoExportService.js
 msgid "Animation frames are not supported in this environment."
 msgstr "Quadros de animação não são compatíveis com este ambiente."
@@ -379,6 +387,10 @@ msgstr "Configurações do app"
 #: src/app/AppSettings.jsx
 msgid "Appearance"
 msgstr "Aparência"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "Aplicado após reiniciar a tela (use Salvar e reiniciar)."
 
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
@@ -1503,6 +1515,7 @@ msgid "Disable compare mode"
 msgstr "Desativar modo de comparação"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "Desativado"
 
@@ -1520,6 +1533,10 @@ msgstr "Desconectar"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "Dispensar"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "Layout da tela"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1757,6 +1774,10 @@ msgstr "Ativado"
 msgid "Enables compact mode for this panel"
 msgstr "Ativa o modo compacto para este painel"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "Permite enviar firmware pela rede (POST /api/firmware com o cabeçalho X-OTA-Token). Deixe vazio para desativar."
+
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
 msgstr "Data final"
@@ -1960,6 +1981,10 @@ msgstr "{0} de {1} extrações exportadas ({failed} com falha)."
 msgid "Exporting shot {0} of {1}..."
 msgstr "Exportando extração {0} de {1}..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Expressive"
+msgstr "Expressivo"
+
 #: src/pages/ShotAnalyzer/components/analysisTable/analysisTablePhases.js
 #: src/pages/ShotAnalyzer/utils/columns.js
 msgid "Extended Record"
@@ -2045,6 +2070,10 @@ msgstr "Cor de finalizado"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "Firmware {version} – alguns recursos podem não estar disponíveis."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "Token de envio de firmware"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -2239,6 +2268,10 @@ msgstr "Imagens GIF não são compatíveis. Use PNG, JPEG, WebP ou BMP."
 msgid "Global metric averages"
 msgstr "Médias globais das métricas"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Glow ring around the Pure Adaptive screens."
+msgstr "Anel luminoso em volta das telas Pure Adaptive."
+
 #: src/pages/_404.jsx
 msgid "Go Home"
 msgstr "Ir para o início"
@@ -2293,6 +2326,10 @@ msgstr "Alvo de moagem"
 #: src/pages/Home/utils.js
 msgid "Grinding"
 msgstr "Moendo"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Halo"
+msgstr "Halo"
 
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Hardware"
@@ -2591,6 +2628,10 @@ msgstr "Manter perfil selecionado"
 #: src/pages/ShotAnalyzer/components/shotChart/controls/ShotChartControls.jsx
 msgid "Keep this window focused while the replay is being recorded."
 msgstr "Mantenha esta janela em foco enquanto o replay é gravado."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Kinetic Accent background"
+msgstr "Fundo do Kinetic Accent"
 
 #: src/app/MachineSetup.jsx
 msgid "Kitchen"
@@ -3338,6 +3379,10 @@ msgstr "As notificações estão bloqueadas. Permita-as para o GaggiMate nas con
 #: src/pages/Home/cards/ProfileCard.jsx
 msgid "Now Brewing"
 msgstr "Extraindo agora"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Off"
+msgstr "Desligado"
 
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
@@ -4131,6 +4176,14 @@ msgstr "Parada por água bombeada"
 msgid "Pumped-water target"
 msgstr "Alvo de água bombeada"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive · Kinetic Accent"
+msgstr "Pure Adaptive · Kinetic Accent"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "Cláusula de consulta {clauseNumber}: {valueError}"
@@ -4232,6 +4285,10 @@ msgstr "Motivo de parada registrado"
 #: src/pages/ShotAnalyzer/components/shotChart/constants.js
 msgid "Recording replay..."
 msgstr "Gravando replay..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reduce motion"
+msgstr "Reduzir movimento"
 
 #: src/pages/ShotAnalyzer/components/library/LibraryRow.jsx
 msgid "Reference shot"
@@ -5253,6 +5310,10 @@ msgstr "Modo de inicialização"
 msgid "Startup Profile"
 msgstr "Perfil de inicialização"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Static"
+msgstr "Estático"
+
 #: src/components/Navigation.jsx
 #: src/pages/ProfileList/index.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
@@ -5334,6 +5395,10 @@ msgstr "Fixar o último painel na base"
 msgid "Still in steam mode"
 msgstr "Ainda em modo vapor"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "Padrão"
+
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"
 msgstr "Parar"
@@ -5386,6 +5451,10 @@ msgstr "Armazena extrações e perfis externos importados localmente neste naveg
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "Strong"
 msgstr "Forte"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Subtle"
+msgstr "Sutil"
 
 #: src/pages/Settings/PluginCard.jsx
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotMainInfoCard.jsx

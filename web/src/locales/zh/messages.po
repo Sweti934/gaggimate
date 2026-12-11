@@ -355,6 +355,14 @@ msgstr "正在分析第 {progressCurrent} / {progressTotal} 次萃取..."
 msgid "Analyzing..."
 msgstr "正在分析..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated"
+msgstr "动画"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated adds subtle moving accents while a mode runs."
+msgstr "动画模式会在运行时显示细微的动态点缀。"
+
 #: src/pages/ShotAnalyzer/services/ReplayVideoExportService.js
 msgid "Animation frames are not supported in this environment."
 msgstr "此环境不支持动画帧。"
@@ -371,6 +379,10 @@ msgstr "应用设置"
 #: src/app/AppSettings.jsx
 msgid "Appearance"
 msgstr "外观"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "显示屏重启后生效（使用“保存并重启”）。"
 
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
@@ -1495,6 +1507,7 @@ msgid "Disable compare mode"
 msgstr "关闭对比模式"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "已禁用"
 
@@ -1512,6 +1525,10 @@ msgstr "断开连接"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "忽略"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "显示布局"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1749,6 +1766,10 @@ msgstr "已启用"
 msgid "Enables compact mode for this panel"
 msgstr "为此面板启用紧凑模式"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "允许通过网络上传固件（带 X-OTA-Token 请求头的 POST /api/firmware）。留空则禁用。"
+
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
 msgstr "结束日期"
@@ -1952,6 +1973,10 @@ msgstr "已导出 {0} / {1} 条萃取记录({failed} 条失败)。"
 msgid "Exporting shot {0} of {1}..."
 msgstr "正在导出萃取记录 {0} / {1}..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Expressive"
+msgstr "明显"
+
 #: src/pages/ShotAnalyzer/components/analysisTable/analysisTablePhases.js
 #: src/pages/ShotAnalyzer/utils/columns.js
 msgid "Extended Record"
@@ -2037,6 +2062,10 @@ msgstr "完成颜色"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "固件 {version} – 部分功能可能不可用。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "固件上传令牌"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -2231,6 +2260,10 @@ msgstr "不支持 GIF 图片。请使用 PNG、JPEG、WebP 或 BMP。"
 msgid "Global metric averages"
 msgstr "全局指标平均值"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Glow ring around the Pure Adaptive screens."
+msgstr "Pure Adaptive 界面周围的光环。"
+
 #: src/pages/_404.jsx
 msgid "Go Home"
 msgstr "返回首页"
@@ -2285,6 +2318,10 @@ msgstr "研磨目标"
 #: src/pages/Home/utils.js
 msgid "Grinding"
 msgstr "研磨中"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Halo"
+msgstr "光环"
 
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Hardware"
@@ -2583,6 +2620,10 @@ msgstr "保持所选曲线"
 #: src/pages/ShotAnalyzer/components/shotChart/controls/ShotChartControls.jsx
 msgid "Keep this window focused while the replay is being recorded."
 msgstr "录制回放时请保持此窗口处于焦点。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Kinetic Accent background"
+msgstr "Kinetic Accent 背景"
 
 #: src/app/MachineSetup.jsx
 msgid "Kitchen"
@@ -3330,6 +3371,10 @@ msgstr "通知已被阻止。请在手机设置中允许 GaggiMate 发送通知�
 #: src/pages/Home/cards/ProfileCard.jsx
 msgid "Now Brewing"
 msgstr "正在冲煮"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Off"
+msgstr "关闭"
 
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
@@ -4123,6 +4168,14 @@ msgstr "泵水量停止"
 msgid "Pumped-water target"
 msgstr "泵水量目标"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive · Kinetic Accent"
+msgstr "Pure Adaptive · Kinetic Accent"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "查询子句 {clauseNumber}：{valueError}"
@@ -4224,6 +4277,10 @@ msgstr "记录的停止原因"
 #: src/pages/ShotAnalyzer/components/shotChart/constants.js
 msgid "Recording replay..."
 msgstr "正在录制回放..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reduce motion"
+msgstr "减弱动态效果"
 
 #: src/pages/ShotAnalyzer/components/library/LibraryRow.jsx
 msgid "Reference shot"
@@ -5245,6 +5302,10 @@ msgstr "启动模式"
 msgid "Startup Profile"
 msgstr "启动曲线"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Static"
+msgstr "静态"
+
 #: src/components/Navigation.jsx
 #: src/pages/ProfileList/index.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
@@ -5326,6 +5387,10 @@ msgstr "最后一个面板固定在底部"
 msgid "Still in steam mode"
 msgstr "仍处于蒸汽模式"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "标准"
+
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"
 msgstr "停止"
@@ -5378,6 +5443,10 @@ msgstr "将导入的外部萃取和曲线保存在此设备的此浏览器中。
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "Strong"
 msgstr "强"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Subtle"
+msgstr "柔和"
 
 #: src/pages/Settings/PluginCard.jsx
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotMainInfoCard.jsx

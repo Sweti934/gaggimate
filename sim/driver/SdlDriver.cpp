@@ -32,8 +32,29 @@ static int s_mouseY = 0;
 static bool s_mousePressed = false;
 static bool s_quit = false;
 
+// GAGGIMATE_SIM_STATS=1 prints the pixels LVGL rendered per second: on the device this is the software rendering work.
+static void countRenderedPixels(const SDL_Rect &r) {
+    static const bool enabled = getenv("GAGGIMATE_SIM_STATS") != nullptr;
+    static unsigned long windowStart = 0;
+    static unsigned long pixels = 0, flushes = 0;
+    if (!enabled)
+        return;
+    pixels += static_cast<unsigned long>(r.w) * r.h;
+    flushes++;
+    const unsigned long now = millis();
+    if (windowStart == 0)
+        windowStart = now;
+    if (now - windowStart >= 1000) {
+        printf("[sim-stats] t=%lu rendered_px_per_s=%lu areas_per_s=%lu\n", now, pixels * 1000 / (now - windowStart),
+               flushes * 1000 / (now - windowStart));
+        windowStart = now;
+        pixels = flushes = 0;
+    }
+}
+
 static void disp_flush(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_p) {
     SDL_Rect r{area->x1, area->y1, area->x2 - area->x1 + 1, area->y2 - area->y1 + 1};
+    countRenderedPixels(r);
     SDL_UpdateTexture(s_texture, &r, color_p, r.w * (int)sizeof(lv_color_t));
     lv_disp_flush_ready(drv);
 }
@@ -90,6 +111,12 @@ void SdlDriver::init() {
     indev_drv.type = LV_INDEV_TYPE_POINTER;
     indev_drv.read_cb = mouse_read;
     lv_indev_drv_register(&indev_drv);
+}
+
+void SdlDriver::setPointer(int x, int y, bool pressed) {
+    s_mouseX = x;
+    s_mouseY = y;
+    s_mousePressed = pressed;
 }
 
 void SdlDriver::pumpAndRender() {

@@ -355,6 +355,14 @@ msgstr "ショットを分析中 {progressCurrent} / {progressTotal}..."
 msgid "Analyzing..."
 msgstr "分析中..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated"
+msgstr "アニメーション"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Animated adds subtle moving accents while a mode runs."
+msgstr "アニメーションでは、モードの実行中に控えめな動きのアクセントを表示します。"
+
 #: src/pages/ShotAnalyzer/services/ReplayVideoExportService.js
 msgid "Animation frames are not supported in this environment."
 msgstr "この環境ではアニメーションフレームはサポートされていません。"
@@ -371,6 +379,10 @@ msgstr "アプリ設定"
 #: src/app/AppSettings.jsx
 msgid "Appearance"
 msgstr "外観"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Applied after the display restarts (use Save and Restart)."
+msgstr "ディスプレイの再起動後に適用されます（保存して再起動）。"
 
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Apply Preset"
@@ -1495,6 +1507,7 @@ msgid "Disable compare mode"
 msgstr "比較モードを無効にする"
 
 #: src/components/MachineProfileControl.jsx
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Disabled"
 msgstr "無効"
 
@@ -1512,6 +1525,10 @@ msgstr "切断"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Dismiss"
 msgstr "閉じる"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Display Layout"
+msgstr "ディスプレイレイアウト"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Display Settings"
@@ -1749,6 +1766,10 @@ msgstr "有効"
 msgid "Enables compact mode for this panel"
 msgstr "このパネルのコンパクトモードを有効にします"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Enables uploading firmware over the network (POST /api/firmware with header X-OTA-Token). Leave empty to disable."
+msgstr "ネットワーク経由でファームウェアをアップロードできます（ヘッダー X-OTA-Token 付きの POST /api/firmware）。空欄で無効になります。"
+
 #: src/pages/Statistics/components/toolbar/subcomponents.jsx
 msgid "End date"
 msgstr "終了日"
@@ -1952,6 +1973,10 @@ msgstr "{1} 件中 {0} 件のショットをエクスポートしました(失�
 msgid "Exporting shot {0} of {1}..."
 msgstr "ショットをエクスポート中 ({0}/{1})..."
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Expressive"
+msgstr "はっきり"
+
 #: src/pages/ShotAnalyzer/components/analysisTable/analysisTablePhases.js
 #: src/pages/ShotAnalyzer/utils/columns.js
 msgid "Extended Record"
@@ -2037,6 +2062,10 @@ msgstr "完了時の色"
 #: src/app/FirmwareWarning.jsx
 msgid "Firmware {version} – not all features may be available."
 msgstr "ファームウェア {version} – 一部の機能は利用できない場合があります。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Firmware Upload Token"
+msgstr "ファームウェアアップロード用トークン"
 
 #: src/utils/panelDefinitions.js
 msgid "Flexible Space"
@@ -2231,6 +2260,10 @@ msgstr "GIF 画像には対応していません。PNG、JPEG、WebP、BMP を�
 msgid "Global metric averages"
 msgstr "全体のメトリクス平均"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Glow ring around the Pure Adaptive screens."
+msgstr "Pure Adaptive 画面の周囲の光のリング。"
+
 #: src/pages/_404.jsx
 msgid "Go Home"
 msgstr "ホームへ"
@@ -2285,6 +2318,10 @@ msgstr "グラインド目標"
 #: src/pages/Home/utils.js
 msgid "Grinding"
 msgstr "グラインド中"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Halo"
+msgstr "ハロー"
 
 #: src/pages/Settings/tabs/SystemTab.jsx
 msgid "Hardware"
@@ -2583,6 +2620,10 @@ msgstr "選択中のプロファイルを維持"
 #: src/pages/ShotAnalyzer/components/shotChart/controls/ShotChartControls.jsx
 msgid "Keep this window focused while the replay is being recorded."
 msgstr "リプレイの録画中はこのウィンドウを前面に表示したままにしてください。"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Kinetic Accent background"
+msgstr "Kinetic Accent の背景"
 
 #: src/app/MachineSetup.jsx
 msgid "Kitchen"
@@ -3330,6 +3371,10 @@ msgstr "通知がブロックされています。スマートフォンの設定
 #: src/pages/Home/cards/ProfileCard.jsx
 msgid "Now Brewing"
 msgstr "抽出中"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Off"
+msgstr "オフ"
 
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
@@ -4123,6 +4168,14 @@ msgstr "送水量で停止"
 msgid "Pumped-water target"
 msgstr "送水量の目標"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive"
+msgstr "Pure Adaptive"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Pure Adaptive · Kinetic Accent"
+msgstr "Pure Adaptive · Kinetic Accent"
+
 #: src/pages/Statistics/utils/statisticsSearchDsl.js
 msgid "Query clause {clauseNumber}: {valueError}"
 msgstr "クエリ条件 {clauseNumber}: {valueError}"
@@ -4224,6 +4277,10 @@ msgstr "記録された停止理由"
 #: src/pages/ShotAnalyzer/components/shotChart/constants.js
 msgid "Recording replay..."
 msgstr "リプレイを録画中..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reduce motion"
+msgstr "視差効果を減らす"
 
 #: src/pages/ShotAnalyzer/components/library/LibraryRow.jsx
 msgid "Reference shot"
@@ -5245,6 +5302,10 @@ msgstr "起動時のモード"
 msgid "Startup Profile"
 msgstr "起動時のプロファイル"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Static"
+msgstr "静止"
+
 #: src/components/Navigation.jsx
 #: src/pages/ProfileList/index.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
@@ -5326,6 +5387,10 @@ msgstr "最後のパネルを下に固定"
 msgid "Still in steam mode"
 msgstr "まだスチームモードです"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Stock"
+msgstr "標準"
+
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Stop"
 msgstr "停止"
@@ -5378,6 +5443,10 @@ msgstr "インポートした外部のショットとプロファイルを、こ
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "Strong"
 msgstr "強"
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Subtle"
+msgstr "控えめ"
 
 #: src/pages/Settings/PluginCard.jsx
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotMainInfoCard.jsx
